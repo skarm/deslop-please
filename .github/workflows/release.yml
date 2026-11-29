@@ -46,7 +46,7 @@ jobs:
         run: |
           go mod download
           go mod verify
-      - name: Build and package six binaries
+      - name: Build and package release binaries
         id: build
         run: |
           # Use an asset-safe separator for SemVer build metadata.
@@ -151,7 +151,7 @@ jobs:
       - name: Publish verified release archives
         working-directory: release-assets
         run: |
-          archives=("$ARCHIVE_PREFIX-"{{linux,darwin}-{amd64,arm64}.tar.gz,windows-{amd64,arm64}.zip})
+          archives=("$ARCHIVE_PREFIX-"{linux-amd64.tar.gz,darwin-arm64.tar.gz,windows-amd64.zip})
           diff -u <(printf '%s\n' "${archives[@]}" | sort) <(cut -c 67- SHA256SUMS | sort)
           sha256sum --check --strict SHA256SUMS
 
@@ -172,17 +172,38 @@ jobs:
             release=$(gh release view "$VERSION" --json databaseId,isDraft)
           fi
           draft=$(jq -r .isDraft <<< "$release")
+          release_id=$(jq -r .databaseId <<< "$release")
           assets=("${archives[@]}" SHA256SUMS)
+          expected=$({ cat SHA256SUMS; sha256sum SHA256SUMS; } | sort)
+
+          release_checksums() {
+            gh api --paginate "repos/$GH_REPO/releases/$release_id/assets" |
+              jq -r '.[] | select(.name as $name | $ARGS.positional | index($name)) |
+                (if .state == "uploaded" and .digest != null then
+                  .digest | ltrimstr("sha256:")
+                else "unverified" end) + "  " + .name' --args "${assets[@]}" | sort
+          }
+
           if [[ "$draft" == true ]]; then
             gh release upload "$VERSION" "${assets[@]}" --clobber
+          else
+            uploaded=$(release_checksums)
+            if [[ -n "$uploaded" ]]; then
+              unexpected=$(comm -13 <(printf '%s\n' "$expected") <(printf '%s\n' "$uploaded"))
+              if [[ -n "$unexpected" ]]; then
+                printf 'Published release assets have unexpected checksums or state:\n%s\n' "$unexpected" >&2
+                exit 1
+              fi
+            fi
+            mapfile -t missing < <(comm -23 <(printf '%s\n' "$expected") <(printf '%s\n' "$uploaded") | cut -c 67-)
+            if (( ${#missing[@]} > 0 )); then
+              verify_tag
+              gh release upload "$VERSION" "${missing[@]}"
+            fi
           fi
 
-          release_id=$(jq -r .databaseId <<< "$release")
-          uploaded=$(gh api --paginate "repos/$GH_REPO/releases/$release_id/assets" |
-            jq -r '.[] | select(.state == "uploaded" and .digest != null) |
-              select(.name as $name | $ARGS.positional | index($name)) |
-              "\(.digest | ltrimstr("sha256:"))  \(.name)"' --args "${assets[@]}" | sort)
-          diff -u <({ cat SHA256SUMS; sha256sum SHA256SUMS; } | sort) <(printf '%s\n' "$uploaded")
+          uploaded=$(release_checksums)
+          diff -u <(printf '%s\n' "$expected") <(printf '%s\n' "$uploaded")
           if [[ "$draft" == true ]]; then
             verify_tag
             gh release edit "$VERSION" --draft=false --prerelease="$prerelease"

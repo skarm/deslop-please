@@ -44,17 +44,17 @@ cd -- "$source_dir"
 export CGO_ENABLED=0 GOENV=off GOWORK=off GOTOOLCHAIN=local GOTELEMETRY=off GOPROXY=off
 unset GOFLAGS GOEXPERIMENT
 artifacts=()
-for os in linux darwin windows; do
-  for arch in amd64 arm64; do
-    name="deslop-$os-$arch"
-    if [[ $os == windows ]]; then
-      name="$name.exe"
-    fi
-    GOOS=$os GOARCH=$arch GOAMD64=v1 GOARM64=v8.0 \
-      go build -mod=readonly -trimpath -buildvcs=false -ldflags "$ldflags" \
-      -o "$work/$name" ./cmd/deslop
-    artifacts+=("$name")
-  done
+for target in linux-amd64 darwin-arm64 windows-amd64; do
+  os=${target%-*}
+  arch=${target#*-}
+  name="deslop-$target"
+  if [[ $os == windows ]]; then
+    name="$name.exe"
+  fi
+  GOOS=$os GOARCH=$arch GOAMD64=v1 GOARM64=v8.0 \
+    go build -mod=readonly -trimpath -buildvcs=false -ldflags "$ldflags" \
+    -o "$work/$name" ./cmd/deslop
+  artifacts+=("$name")
 done
 
 (cd -- "$work" && "${sha256[@]}" "${artifacts[@]}" > SHA256SUMS)

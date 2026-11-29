@@ -54,7 +54,7 @@ cat > "$work/bin/mv" <<'EOF'
 #!/usr/bin/env bash
 set -euo pipefail
 destination=${*: -1}
-if [[ ${FAIL_STEP:-} == publication && $destination == */deslop-linux-arm64 && $destination != */.build.*/* ]]; then
+if [[ ${FAIL_STEP:-} == publication && $destination == */deslop-darwin-arm64 && $destination != */.build.*/* ]]; then
   exit 42
 fi
 exec /bin/mv "$@"
@@ -73,7 +73,7 @@ run_builder() {
 }
 
 destination="$work/retry output"
-for step in linux/arm64 publication; do
+for step in darwin/arm64 publication; do
   status=0
   FAIL_STEP="$step" run_builder "$destination" || status=$?
   [[ $status == 42 ]]
@@ -84,12 +84,12 @@ for step in linux/arm64 publication; do
 done
 : > "$work/targets"
 run_builder "$destination"
-diff -u <(printf '%s\n' {linux,darwin,windows}/{amd64,arm64}) "$work/targets"
+diff -u <(printf '%s\n' linux/amd64 darwin/arm64 windows/amd64) "$work/targets"
 cmp -- "$here/../internal/cli/release.go" "$checkout/internal/cli/release.go"
 
 cd -- "$destination"
 files=(*)
-[[ ${#files[@]} -eq 7 ]]
+[[ ${#files[@]} -eq 4 ]]
 checksum=(sha256sum)
 if ! command -v sha256sum >/dev/null; then
   checksum=(shasum -a 256)

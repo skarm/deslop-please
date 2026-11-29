@@ -11,25 +11,23 @@ trap 'rm -rf -- "$work"' EXIT
 mkdir -- "$output"
 
 output=$(cd "$output" && pwd -P)
-for os in linux darwin windows; do
-  for arch in amd64 arm64; do
-    binary=deslop
-    if [[ "$os" == windows ]]; then
-      binary=deslop.exe
+for target in linux-amd64 darwin-arm64 windows-amd64; do
+  binary=deslop
+  if [[ "$target" == windows-* ]]; then
+    binary=deslop.exe
+  fi
+  install -m 0755 "$binaries/deslop-$target${binary#deslop}" "$work/$binary"
+  archive="$output/$prefix-$target"
+  (
+    cd "$work"
+    if [[ "$target" == windows-* ]]; then
+      touch -t 198001010000 "$binary"
+      python3 -m zipfile -c "$archive.zip" "$binary"
+    else
+      tar --format=ustar --mtime="@0" --owner=0 --group=0 --numeric-owner \
+        -cf - "$binary" | gzip -n > "$archive.tar.gz"
     fi
-    install -m 0755 "$binaries/deslop-$os-$arch${binary#deslop}" "$work/$binary"
-    archive="$output/$prefix-$os-$arch"
-    (
-      cd "$work"
-      if [[ "$os" == windows ]]; then
-        touch -t 198001010000 "$binary"
-        python3 -m zipfile -c "$archive.zip" "$binary"
-      else
-        tar --format=ustar --mtime="@0" --owner=0 --group=0 --numeric-owner \
-          -cf - "$binary" | gzip -n > "$archive.tar.gz"
-      fi
-    )
-  done
+  )
 done
 
 (cd "$output" && sha256sum -- *.tar.gz *.zip > SHA256SUMS)
