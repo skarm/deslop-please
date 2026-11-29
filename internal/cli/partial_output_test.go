@@ -13,6 +13,63 @@ import (
 	"github.com/skarm/deslop-please/internal/cli"
 )
 
+func TestSARIFColumnsIgnoreLeadingUTF8BOM(t *testing.T) {
+	t.Parallel()
+	root := t.TempDir()
+	writePartialOutputFiles(t, root, map[string]string{
+		"go.mod":    "module example.test/bom\n\ngo 1.27.4\n",
+		"plain.go":  "package bom; var α = absent\nvar β = missing\n",
+		"marked.go": "\ufeffpackage bom; var γ = absent\nvar δ = missing\n",
+	})
+
+	var stdout, stderr bytes.Buffer
+	args := []string{"scan", "--root=" + root, "--offline", "--partial", "--format=sarif"}
+	if code := cli.Run(t.Context(), args, &stdout, &stderr); code != 2 || stderr.Len() != 0 {
+		t.Fatalf("partial SARIF scan: code=%d stderr=%s", code, &stderr)
+	}
+
+	var log struct {
+		Runs []struct {
+			ColumnKind  string
+			Invocations []struct {
+				ToolExecutionNotifications []struct {
+					Locations []struct {
+						PhysicalLocation struct {
+							ArtifactLocation struct{ URI string }
+							Region           struct{ StartLine, StartColumn int }
+						}
+					}
+				}
+			}
+		}
+	}
+	if err := json.Unmarshal(stdout.Bytes(), &log); err != nil {
+		t.Fatal(err)
+	}
+	if len(log.Runs) != 1 || log.Runs[0].ColumnKind != "unicodeCodePoints" || len(log.Runs[0].Invocations) != 1 {
+		t.Fatalf("unexpected SARIF run: %+v", log)
+	}
+	want := map[string]map[int]int{
+		"plain.go":  {1: 22, 2: 9},
+		"marked.go": {1: 22, 2: 9},
+	}
+	for _, notification := range log.Runs[0].Invocations[0].ToolExecutionNotifications {
+		for _, location := range notification.Locations {
+			physical := location.PhysicalLocation
+			path, line, column := physical.ArtifactLocation.URI, physical.Region.StartLine, physical.Region.StartColumn
+			if expected := want[path][line]; column != expected || expected == 0 {
+				t.Errorf("SARIF location %s:%d:%d, want column %d", path, line, column, expected)
+			}
+			delete(want[path], line)
+		}
+	}
+	for path, lines := range want {
+		if len(lines) != 0 {
+			t.Errorf("missing SARIF locations in %s: %v", path, lines)
+		}
+	}
+}
+
 func TestPartialReportsPreserveFilesWhenEmbedInputsAreUnresolved(t *testing.T) {
 	t.Parallel()
 	const payload = "embedded fixture data\n"

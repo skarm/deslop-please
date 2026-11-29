@@ -88,6 +88,7 @@ func writeText(w io.Writer, r analysis.Report) error {
 		}
 	}
 	printf("Analysis %s · %d package(s) · %s\n", r.Status, len(r.Coverage.Packages), r.Coverage.GoVersion)
+	writeTextCoverage(printf, r.Coverage, r.Rules)
 
 	for _, issue := range r.Issues {
 		printf("%s%s: %s\n", prefix(issue.Location), SafeText(issue.Kind), SafeText(issue.Message))
@@ -103,15 +104,53 @@ func writeText(w io.Writer, r analysis.Report) error {
 		}
 	}
 
-	for _, rule := range r.Rules {
-		if rule.Reason != "" && rule.Status != analysis.RuleSkippedNotConfigured {
-			printf("%s %s: %s\n", rule.ID, rule.Status, SafeText(rule.Reason))
-		}
-	}
-
 	printf("%d finding(s), %d inventory record(s), %d review prompt(s)\n", len(r.Findings), len(r.Inventory), len(r.ReviewHints))
 
 	return err
+}
+
+func writeTextCoverage(printf func(string, ...any), coverage analysis.Coverage, rules []analysis.RuleStatus) {
+	printf("\nCoverage\n")
+	if build := coverage.Build; build != nil {
+		tags := "none"
+		if len(build.Tags) != 0 {
+			tags = SafeText(strings.Join(build.Tags, ", "))
+		}
+		printf("  Profile: %s/%s · tags: %s · tests: %t · workspace: %t · offline: %t · vendor: %t · cgo: %t\n",
+			SafeText(build.GOOS), SafeText(build.GOARCH), tags, build.Tests, build.Workspace, build.Offline, build.Vendor, build.CGO)
+	} else if coverage.Profile != "" {
+		printf("  Profile: %s\n", SafeText(coverage.Profile))
+	}
+	if len(coverage.Patterns) != 0 {
+		printf("  Patterns: %s\n", SafeText(strings.Join(coverage.Patterns, ", ")))
+	}
+	if coverage.ConfigSource != "" {
+		printf("  Config: %s\n", SafeText(coverage.ConfigSource))
+	}
+
+	var ran, skipped, failed int
+	for _, rule := range rules {
+		switch rule.Status {
+		case analysis.RuleRan:
+			ran++
+		case analysis.RuleSkippedNotConfigured, analysis.RuleSkippedIncomplete:
+			skipped++
+		case analysis.RuleFailed:
+			failed++
+		}
+	}
+	printf("  Rules: %d/%d ran · %d skipped · %d failed\n", ran, len(rules), skipped, failed)
+	for _, rule := range rules {
+		if rule.Status == analysis.RuleRan {
+			continue
+		}
+		printf("    %s [%s]", SafeText(rule.ID), SafeText(rule.Status))
+		if rule.Reason != "" {
+			printf(": %s", SafeText(rule.Reason))
+		}
+		printf("\n")
+	}
+	printf("\n")
 }
 
 func writeTextFinding(printf func(string, ...any), f analysis.Finding) {

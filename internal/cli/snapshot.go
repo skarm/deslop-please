@@ -3,6 +3,7 @@ package cli
 import (
 	"context"
 	"errors"
+	"flag"
 	"fmt"
 	"slices"
 
@@ -12,6 +13,27 @@ import (
 	"github.com/skarm/deslop-please/internal/project"
 	"github.com/skarm/deslop-please/internal/rules"
 )
+
+func (s *scope) withGraphSnapshot(ctx context.Context, f *flag.FlagSet, finish func(context.Context, analysis.Report, rules.Snapshot) (int, error)) (int, error) {
+	cfg, source, err := s.resolve(f)
+	if err != nil {
+		return exitError, err
+	}
+
+	ctx, cancel := context.WithTimeout(ctx, s.timeout)
+	defer cancel()
+
+	r, snapshot, err := s.load(ctx, cfg, source, s.projectOptions(), index.BuildGraphs)
+	if err != nil {
+		return exitError, err
+	}
+
+	if r.Status != analysis.Complete && !s.partial {
+		return exitError, incomplete(r)
+	}
+
+	return finish(ctx, r, snapshot)
+}
 
 func (s *scope) projectOptions() project.Options {
 	return project.Options{

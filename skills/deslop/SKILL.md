@@ -43,9 +43,18 @@ Check that `profile` matches across related `graph` and `impact` results.
 deslop scan --offline --fail-on=none --format=json
 ```
 
-- Check `status`, `coverage`, `issues`, and the execution status of relevant rules in `rules`. With `--fail-on=none`, the scan can exit with code 0 while reporting findings. For large reports, write the report with `--output` and extract the relevant findings and evidence from the file.
-- Group findings that share a cause. Use `ruleId`, `subject`, `location`, and `evidence` to locate the relevant code. In `findings`, the category `fact` describes an observed property and `candidate` calls for source review. Use `inventory` to identify code worth inspecting. Run `deslop rules explain <ID>` for a rule's scope and `deslop rules list --format=json` for rule modes such as `review-only`.
-- For each significant conclusion, identify who owns the decision, a concrete caller or change scenario, and the dependencies involved. Check the API, call order, error handling, and data ownership where relevant. State whether the source confirms the issue, justifies the design, shows a false positive, or leaves the evidence inconclusive.
-- If the task includes a change, check affected consumers, run the relevant tests, and repeat the scan with the same profile. For a pull request with an approved baseline, use the baseline path and settings from CI when running `deslop baseline check --baseline FILE --format=json`. Get the project owner's approval before creating or pruning a baseline or changing thresholds or suppressions.
+- Check `status`, `coverage`, `issues`, and the execution status of relevant rules in `rules`. With `--fail-on=none`, the scan can exit with code 0 while reporting findings. For large reports, write the report with `--output` and extract the relevant findings and evidence from the file. Use `deslop rules list --format=json` to check rule modes such as `review-only`.
+### Verify findings against source
 
-For navigation, report the call or dependency chain and the verified source locations. For a review, report significant conclusions with evidence and their potential effect on callers. Include the checks you ran and any analysis limits that affect your conclusions.
+1. **Verify the observation.** Use `ruleId`, `subject`, `location`, and `evidence` to open the declarations and use sites in the scanned source. Check the relationship the rule reports, such as a read, a write, a call, or a repeated sequence. A `fact` records an observed property. A `candidate` raises a hypothesis about the design. Use `deslop rules explain <ID>` to clarify what the rule detects and `inventory` to find related code.
+2. **Test the design hypothesis in a concrete scenario.** Follow a representative caller or plausible change to the component that owns the decision. Check what the caller must know or what would have to change together. Read the contract and relevant tests for obligations such as call order, compatibility, ownership, and error handling. For example, a getter that returns a documented profile ID can preserve encapsulation even when its body simply returns a field.
+3. **Assign a verdict.**
+   - **Confirmed.** Cite the concrete cost or risk. Explain whether fixing it is worthwhile and what contract a fix should preserve.
+   - **Justified.** The observed relationship serves a contract or invariant. Name it and explain why the current design is reasonable.
+   - **False positive.** Cite the source or policy that disproves the observation or the rule's specific hypothesis.
+   - **Unknown.** Explain which caller, contract, or dependency you could not verify and what evidence would resolve it. Account for unresolved dispatch and relevant consumers outside the scan scope.
+4. **Report the review.** Group findings with the same cause and retain their rule IDs and source locations. For each finding or group, give the verified observation, the affected scenario, and the verdict with its reason. Prioritize confirmed findings by their effect on callers or future changes. Include the checks you ran and relevant limits on coverage.
+
+If the task includes a change, check affected consumers, run the relevant tests, and repeat the scan with the same profile. For a pull request with an approved baseline, use the baseline path and settings from CI when running `deslop baseline check --baseline FILE --format=json`. Get the project owner's approval before creating or pruning a baseline or changing thresholds or suppressions.
+
+For navigation, report the call or dependency chain and the verified source locations. Include any analysis limits that affect your conclusions.

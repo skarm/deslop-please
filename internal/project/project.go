@@ -149,20 +149,28 @@ type File struct {
 	Digest    string `json:"-"`
 
 	continuations []uint32
+	hasUTF8BOM    bool
 }
 
 // Column converts a physical one-based Go byte column to a Unicode code point
-// column. The offset is the zero-based physical byte offset from [token.Position].
+// column, excluding the leading UTF-8 BOM. The offset is the zero-based
+// physical byte offset from [token.Position].
 func (f File) Column(offset, byteColumn int) int {
 	if byteColumn < 1 || offset < byteColumn-1 {
 		return byteColumn
 	}
 
+	lineStart := offset - byteColumn + 1
 	compareOffset := func(stored uint32, target int) int { return cmp.Compare(int64(stored), int64(target)) }
-	start, _ := slices.BinarySearchFunc(f.continuations, offset-byteColumn+1, compareOffset)
+	start, _ := slices.BinarySearchFunc(f.continuations, lineStart, compareOffset)
 	end, _ := slices.BinarySearchFunc(f.continuations, offset, compareOffset)
 
-	return byteColumn - (end - start)
+	column := byteColumn - (end - start)
+	if f.hasUTF8BOM && lineStart == 0 && column > 1 {
+		column--
+	}
+
+	return column
 }
 
 // Issue reports a safe summary of a load, parse, or type error. When present,
@@ -557,6 +565,7 @@ func (s *sourceParser) parseFile(fset *token.FileSet, filename string, src []byt
 			Path: rel, Physical: filename, Lines: lines, Digest: hex.EncodeToString(digest[:]),
 			Test: strings.HasSuffix(filename, "_test.go"), Generated: ast.IsGenerated(file),
 			continuations: continuationOffsets(src),
+			hasUTF8BOM:    bytes.HasPrefix(src, []byte("\ufeff")),
 		}
 		reported := physicalParseIssues(fset, record, err)
 

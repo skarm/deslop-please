@@ -3,7 +3,6 @@ package rules
 import (
 	"context"
 	"encoding/json/jsontext"
-	"errors"
 	"fmt"
 	"runtime"
 	"slices"
@@ -35,8 +34,9 @@ type Snapshot struct {
 // Selection holds a scan rule's effective descriptor and configured options.
 type Selection struct {
 	Descriptor
-	Options  jsontext.Value
-	override analysis.Severity
+	Options    jsontext.Value
+	override   analysis.Severity
+	definition *ruleDefinition
 }
 
 // NeedsUpstreamModuleContext is true only for explicitly selected compatibility
@@ -51,9 +51,15 @@ func (s Selection) NeedsUpstreamModuleContext() bool {
 	return err == nil && options.Profile == profileUpstream
 }
 
-func (s Selection) usesDecisionPolicy() bool {
-	definition, ok := lookupRule(s.ID)
-	return ok && definition.usesDecisionPolicy
+func definitionFor(selection Selection) ruleDefinition {
+	if selection.definition != nil && selection.definition.ID == selection.ID {
+		return *selection.definition
+	}
+
+	// Some callers construct selections directly instead of using Select.
+	definition, _ := lookupRule(selection.ID)
+
+	return definition
 }
 
 // Select resolves the rules enabled for a scan. A nonempty included list
@@ -85,7 +91,7 @@ func Select(cfg config.Config, included, excluded []string) ([]Selection, error)
 			return nil, fmt.Errorf("rule %s is pending", d.ID)
 		}
 
-		selection := Selection{Descriptor: d.descriptor(), Options: entry.Options}
+		selection := Selection{Descriptor: d.descriptor(), Options: entry.Options, definition: &d}
 		if selection.NeedsUpstreamModuleContext() {
 			selection.Version = "2"
 			selection.Requires = []string{analysis.CapabilitySemanticModuleContext}
@@ -115,16 +121,9 @@ func Select(cfg config.Config, included, excluded []string) ([]Selection, error)
 
 // firstMissingCapability checks the actual snapshot so developer tools and
 // embedders do not need to duplicate the report's description of coverage.
-func (s Snapshot) firstMissingCapability(rule Selection) string {
-	if rule.NeedsUpstreamLayoutContext() && (s.Project == nil || s.Project.LayoutFiles == nil) {
+func (s Snapshot) firstMissingCapability(required []string, needsUpstreamLayout bool) string {
+	if needsUpstreamLayout && (s.Project == nil || s.Project.LayoutFiles == nil) {
 		return upstreamLayoutInput
-	}
-
-	required := rule.Requires
-	if required == nil {
-		definition, _ := lookupRule(rule.ID)
-		definition.Mode = rule.Mode
-		required = definition.requiredCapabilities()
 	}
 
 	for _, capability := range required {
@@ -231,8 +230,16 @@ func Evaluate(ctx context.Context, report *analysis.Report, snapshot Snapshot, c
 }
 
 func evaluateRule(ctx context.Context, rule Selection, snapshot Snapshot, cfg config.Config) evaluation {
+	definition := definitionFor(rule)
+
+	required := rule.Requires
+	if required == nil {
+		definition.Mode = rule.Mode
+		required = definition.requiredCapabilities()
+	}
+
 	result := evaluation{status: analysis.RuleStatus{ID: rule.ID, Version: rule.Version, Status: analysis.RuleRan}}
-	if missing := snapshot.firstMissingCapability(rule); missing != "" {
+	if missing := snapshot.firstMissingCapability(required, rule.NeedsUpstreamLayoutContext()); missing != "" {
 		result.status.Status = analysis.RuleSkippedIncomplete
 
 		result.status.Reason = "required input unavailable: " + missing
@@ -249,7 +256,15 @@ func evaluateRule(ctx context.Context, rule Selection, snapshot Snapshot, cfg co
 		return result
 	}
 
-	findings, inventory, skipped, err := runRule(ctx, rule, snapshot, cfg)
+	if definition.run == nil {
+		result.status.Status = analysis.RuleFailed
+		result.status.Reason = "rule implementation is unavailable"
+		result.failed = true
+
+		return result
+	}
+
+	findings, inventory, skipped, err := definition.run(ctx, rule, snapshot, cfg)
 	if err != nil {
 		result.status.Status = analysis.RuleFailed
 		result.status.Reason = err.Error()
@@ -291,15 +306,6 @@ func evaluateRule(ctx context.Context, rule Selection, snapshot Snapshot, cfg co
 	result.findings, result.inventory = findings, inventory
 
 	return result
-}
-
-func runRule(ctx context.Context, rule Selection, s Snapshot, cfg config.Config) ([]analysis.Finding, []analysis.Item, bool, error) {
-	definition, ok := lookupRule(rule.ID)
-	if !ok || definition.run == nil {
-		return nil, nil, false, errors.New("rule implementation is unavailable")
-	}
-
-	return definition.run(ctx, rule, s, cfg)
 }
 
 func runRelationships(ctx context.Context, rule Selection, s Snapshot, cfg config.Config) ([]analysis.Finding, []analysis.Item, bool, error) {

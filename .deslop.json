@@ -1,0 +1,69 @@
+{
+  "schemaVersion": 1,
+  "groups": [
+    {
+      "id": "utilities",
+      "packages": [
+        "github.com/skarm/deslop-please/internal/graph",
+        "github.com/skarm/deslop-please/internal/inputfile"
+      ]
+    },
+    {
+      "id": "commands",
+      "packages": [
+        "github.com/skarm/deslop-please/cmd/deslop",
+        "github.com/skarm/deslop-please/internal/cli"
+      ]
+    },
+    {
+      "id": "rule-engine",
+      "packages": ["github.com/skarm/deslop-please/internal/rules"]
+    }
+  ],
+  "boundaries": [
+    {"from": "rule-engine", "deny": ["commands"]}
+  ],
+  "rules": {
+    "api-leak": {
+      "options": {
+        "accessorCandidates": true,
+        "forbiddenGroups": ["commands", "rule-engine"]
+      }
+    },
+    "caller-workflow": {"enabled": true},
+    "conjoined-functions": {"enabled": true},
+    "contract": {"enabled": true},
+    "cross-layer-access": {"options": {"transitive": true}},
+    "decision-leakage": {"enabled": true},
+    "deep-nesting": {"options": {"advisory": true}},
+    "long-file": {"options": {"advisory": true}},
+    "overexposure": {
+      "enabled": true,
+      "options": {
+        "commonScenarios": [
+          {
+            "id": "cli-setup",
+            "caller": "github.com/skarm/deslop-please/internal/cli"
+          }
+        ]
+      }
+    },
+    "pass-through-parameter": {
+      "enabled": true,
+      "options": {"advisory": true}
+    },
+    "repetition": {"enabled": true},
+    "shallow-module": {
+      "options": {"accessorCandidates": true}
+    },
+    "special-general-mixture": {
+      "enabled": true,
+      "options": {
+        "genericGroups": ["utilities"],
+        "specializedGroups": ["commands", "rule-engine"]
+      }
+    },
+    "temporal-decomposition": {"enabled": true},
+    "wide-directory": {"options": {"advisory": true}}
+  }
+}

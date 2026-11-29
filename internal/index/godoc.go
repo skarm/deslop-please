@@ -141,7 +141,24 @@ func (b *builder) docLinkTarget(pkg *types.Package, item comment.Text) string {
 		// An explicit current-package fragment can name private declarations.
 		// Resolve it locally without requesting the URL.
 		u, err := url.Parse(link.URL)
-		if err != nil || u.Scheme != "https" || u.Host != "pkg.go.dev" || u.Path != "/"+pkg.Path() || u.Fragment == "" {
+		if err != nil || u.Scheme != "https" || u.Path != "/"+pkg.Path() || u.Fragment == "" {
+			return ""
+		}
+
+		// URL.Path decodes escapes, including reserved characters that
+		// can occur in Go import paths. Preserve their URI semantics.
+		escaped := strings.ToLower(u.RawPath)
+		if strings.Contains(escaped, "%2f") || strings.Contains(escaped, "%2b") {
+			return ""
+		}
+
+		const docHost = "pkg.go.dev"
+
+		host, port, _ := strings.Cut(u.Host, ":")
+		// URI host names use ASCII case folding. The length check excludes
+		// non-ASCII runes that Unicode case folding would equate with ASCII.
+		if len(host) != len(docHost) || !strings.EqualFold(host, docHost) ||
+			port != "" && strings.TrimLeft(port, "0") != "443" {
 			return ""
 		}
 

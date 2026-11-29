@@ -48,8 +48,7 @@ func impactCommand(ctx context.Context, args []string, out io.Writer) (int, erro
 	f := newFlags("impact")
 
 	var s scope
-	s.registerProject(f)
-	s.registerReport(f)
+	s.registerProjectReport(f)
 	target := f.String("symbol", "", "stable graph node ID")
 	kind := f.String("kind", graphSymbols, "symbols, packages or owners")
 	depth := f.Int("depth", defaultImpactDepth, "maximum dependency distance (1–"+strconv.Itoa(maxImpactDepth)+")")
@@ -67,47 +66,32 @@ func impactCommand(ctx context.Context, args []string, out io.Writer) (int, erro
 		return exitError, errors.New("impact requires kind symbols, packages or owners, and format text or json")
 	}
 
-	cfg, source, err := s.resolve(f)
-	if err != nil {
-		return exitError, err
-	}
-
-	ctx, cancel := context.WithTimeout(ctx, s.timeout)
-	defer cancel()
-
-	r, snapshot, err := s.load(ctx, cfg, source, s.projectOptions(), index.BuildGraphs)
-	if err != nil {
-		return exitError, err
-	}
-
-	if r.Status != analysis.Complete && !s.partial {
-		return exitError, incomplete(r)
-	}
-
-	result, err := buildImpact(ctx, r, snapshot, *target, *kind, *depth, *limit)
-	if err != nil {
-		return exitError, err
-	}
-
-	if result.WorkExhausted && !s.partial {
-		return exitError, errors.New("impact work budget exceeded; use --partial for the report")
-	}
-
-	if err := s.write(ctx, out, func(w io.Writer) error {
-		if s.format == report.FormatJSON {
-			return report.WriteJSON(w, result)
+	return s.withGraphSnapshot(ctx, f, func(ctx context.Context, r analysis.Report, snapshot rules.Snapshot) (int, error) {
+		result, err := buildImpact(ctx, r, snapshot, *target, *kind, *depth, *limit)
+		if err != nil {
+			return exitError, err
 		}
 
-		return result.writeText(w)
-	}); err != nil {
-		return exitError, err
-	}
+		if result.WorkExhausted && !s.partial {
+			return exitError, errors.New("impact work budget exceeded; use --partial for the report")
+		}
 
-	if result.Status != analysis.Complete {
-		return exitError, nil
-	}
+		if err := s.write(ctx, out, func(w io.Writer) error {
+			if s.format == report.FormatJSON {
+				return report.WriteJSON(w, result)
+			}
 
-	return exitOK, nil
+			return result.writeText(w)
+		}); err != nil {
+			return exitError, err
+		}
+
+		if result.Status != analysis.Complete {
+			return exitError, nil
+		}
+
+		return exitOK, nil
+	})
 }
 
 func buildImpact(ctx context.Context, r analysis.Report, snapshot rules.Snapshot, target, kind string, depth, limit int) (impactResult, error) {

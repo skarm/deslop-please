@@ -89,6 +89,7 @@ func TestStableFormats(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, format := range []string{"text", "json", "sarif"} {
+		extension := format
 		var out bytes.Buffer
 		if err := report.Write(&out, format, r); err != nil {
 			t.Fatal(err)
@@ -101,6 +102,7 @@ func TestStableFormats(t *testing.T) {
 			checkSARIFCycleEvidence(t, out.Bytes(), r.Findings[0].Evidence)
 		}
 		if format == "text" {
+			extension = "txt"
 			lines := strings.Split(out.String(), "\n")
 			a := slices.IndexFunc(lines, func(s string) bool { return strings.Contains(s, "A → B") })
 			b := slices.IndexFunc(lines, func(s string) bool { return strings.Contains(s, "B → A") })
@@ -108,7 +110,7 @@ func TestStableFormats(t *testing.T) {
 				t.Errorf("picture lost its order or threshold")
 			}
 		}
-		golden(t, "report."+format, out.Bytes())
+		golden(t, "report."+extension, out.Bytes())
 	}
 }
 
@@ -156,6 +158,33 @@ func TestTextShowsSafeEvidenceScopeAndReason(t *testing.T) {
 	}
 	if want := "literal-slot setup [protocol-shape�] · Observed slot 0�\n"; !strings.Contains(out.String(), want) || strings.Contains(out.String(), "\x1b") {
 		t.Errorf("evidence line %q missing or unsafe in %q", want, out.String())
+	}
+}
+
+func TestTextShowsScanCoverageAndRuleOutcomes(t *testing.T) {
+	t.Parallel()
+	r := analysis.NewReport("test")
+	r.Coverage.Build = &analysis.BuildProfile{
+		GOOS: "linux", GOARCH: "arm64", Tags: []string{"custom", "integration"}, Tests: true, Offline: true,
+	}
+	r.Rules = []analysis.RuleStatus{
+		{ID: "tangle", Status: analysis.RuleRan},
+		{ID: "cross-layer-access", Status: analysis.RuleSkippedNotConfigured, Reason: "required project policy is absent"},
+		{ID: "field-leak", Status: analysis.RuleSkippedIncomplete, Reason: "required input unavailable: semantic-index"},
+		{ID: "repetition", Status: analysis.RuleFailed, Reason: "analysis budget exceeded\x1b"},
+	}
+	var out bytes.Buffer
+	if err := report.Write(&out, report.FormatText, r); err != nil {
+		t.Fatal(err)
+	}
+	want := "Coverage\n" +
+		"  Profile: linux/arm64 · tags: custom, integration · tests: true · workspace: false · offline: true · vendor: false · cgo: false\n" +
+		"  Rules: 1/4 ran · 2 skipped · 1 failed\n" +
+		"    cross-layer-access [skipped-not-configured]: required project policy is absent\n" +
+		"    field-leak [skipped-incomplete]: required input unavailable: semantic-index\n" +
+		"    repetition [failed]: analysis budget exceeded�\n"
+	if !strings.Contains(out.String(), want) || strings.Contains(out.String(), "\x1b") {
+		t.Errorf("coverage block missing or unsafe in %q", out.String())
 	}
 }
 

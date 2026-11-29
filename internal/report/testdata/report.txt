@@ -1,4 +1,11 @@
 Analysis partial · 1 package(s) · go1.27.4
+
+Coverage
+  Profile: profile
+  Patterns: ./...
+  Config: default
+  Rules: 0/0 ran · 0 skipped · 0 failed
+
 weird dir/é.go:2:3: type: Package type information is incomplete.
 weird dir/é.go:2:3: info[tangle]: Coupled owners.
   ├─ A → B · weird dir/é.go:2:3

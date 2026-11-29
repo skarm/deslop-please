@@ -308,12 +308,16 @@ type scope struct {
 }
 
 func (s *scope) register(f *flag.FlagSet) {
-	s.registerProject(f)
-	s.registerReport(f)
+	s.registerProjectReport(f)
 	s.registerRules(f)
 	f.StringVar(&s.failOn, flagFailOn, s.failOn, "minimum finding severity for exit 1, or none")
 	f.StringVar(&s.baseline, "baseline", "", "compare findings to a saved baseline")
 	f.StringVar(&s.asOf, "as-of", "", "UTC date for suppressions (YYYY-MM-DD)")
+}
+
+func (s *scope) registerProjectReport(f *flag.FlagSet) {
+	s.registerProject(f)
+	s.registerReport(f)
 }
 
 func (s *scope) registerReport(f *flag.FlagSet) {

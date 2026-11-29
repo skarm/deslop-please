@@ -3,6 +3,7 @@ package cli
 import (
 	"context"
 	"errors"
+	"flag"
 	"fmt"
 	"io"
 	"os"
@@ -31,6 +32,23 @@ func scan(ctx context.Context, args []string, out io.Writer) (int, error) {
 		return exitError, errors.New("scan format must be text, json or sarif")
 	}
 
+	return s.withAnalysis(ctx, f, func(ctx context.Context, r analysis.Report) (int, error) {
+		if s.baseline != "" {
+			base, err := baseline.Load(s.baseline)
+			if err != nil {
+				return exitError, err
+			}
+
+			if err := base.Apply(ctx, &r); err != nil {
+				return exitError, err
+			}
+		}
+
+		return s.render(ctx, out, r)
+	})
+}
+
+func (s *scope) withAnalysis(ctx context.Context, f *flag.FlagSet, finish func(context.Context, analysis.Report) (int, error)) (int, error) {
 	cfg, source, err := s.resolve(f)
 	if err != nil {
 		return exitError, err
@@ -49,18 +67,7 @@ func scan(ctx context.Context, args []string, out io.Writer) (int, error) {
 		return exitError, err
 	}
 
-	if s.baseline != "" {
-		base, err := baseline.Load(s.baseline)
-		if err != nil {
-			return exitError, err
-		}
-
-		if err := base.Apply(ctx, &r); err != nil {
-			return exitError, err
-		}
-	}
-
-	return s.render(ctx, out, r)
+	return finish(ctx, r)
 }
 
 func (s *scope) analyze(ctx context.Context, cfg config.Config, source string, selected []rules.Selection) (analysis.Report, error) {

@@ -121,6 +121,8 @@ Output goes to stdout unless you set `--output`. An available incomplete graph u
 
 ## Scan reports
 
+Text reports show the effective build profile, package patterns, configuration source, and counts for selected rules that ran, were skipped, or failed. The coverage block lists each skipped or failed rule with its reason.
+
 `scan` and `baseline check` support text, JSON, and SARIF. For automated consumers, read `status`, `coverage`, `rules`, and `issues` before using the findings. Rule execution records explain when a rule ran, needed configuration, lacked inputs, or failed. SARIF includes diagnostic results and invocation status. Each SARIF result records the finding subject and its evidence in `properties.subject` and `properties.evidence`. Cycle steps follow traversal order and retain both endpoints and available source locations. Use JSON for inventory and review hints.
 
 JSON keeps `findings`, `inventory`, `reviewHints`, `rules`, and `issues` as arrays even when empty. Optional metrics are omitted when unavailable. Consumers should accept additive fields within a schema version. Reports use stable identifiers and ordering for the same source, toolchain, configuration, and profile. [Symbol IDs and source locations](#symbol-ids-and-source-locations)
@@ -131,7 +133,7 @@ Symbol IDs include the package and declaration kind. For example, `example.com/a
 
 Symbols in an external test package include its Go test variant, for example `example.com/app/model_test [example.com/app/model.test]#func:TestModel`. This ID remains distinct from the same import path in a production package. An older ID without the variant can still resolve when the selected scope has no corresponding production symbol.
 
-Locations refer to physical source files regardless of `//line` directives. Report paths are relative to the scan root. Lines and columns start at one, and columns count Unicode code points.
+Locations refer to physical source files regardless of `//line` directives. Report paths are relative to the scan root. Lines and columns start at one, and columns count Unicode code points after any leading UTF-8 byte order mark.
 
 ### Exit codes
 

@@ -29,8 +29,7 @@ func graphCommand(ctx context.Context, args []string, out io.Writer) (int, error
 	f := newFlags("graph")
 
 	var s scope
-	s.registerProject(f)
-	s.registerReport(f)
+	s.registerProjectReport(f)
 	f.Lookup(flagFormat).Usage = "json or dot for dependency graphs, json, yaml or svg for calls"
 	kind := f.String("kind", graphPackages, "packages, symbols, owners, groups or calls")
 	symbol := f.String(graphSymbolFlag, "", "unique function or method name, or a stable ID from graph --kind=symbols (calls only)")
@@ -44,38 +43,24 @@ func graphCommand(ctx context.Context, args []string, out io.Writer) (int, error
 		return exitError, err
 	}
 
-	cfg, source, err := s.resolve(f)
-	if err != nil {
-		return exitError, err
-	}
+	return s.withGraphSnapshot(ctx, f, func(ctx context.Context, r analysis.Report, snapshot rules.Snapshot) (int, error) {
+		var err error
+		if *kind == report.CallGraphKind {
+			err = writeCallGraph(ctx, s, out, r, snapshot, *symbol, *depth)
+		} else {
+			err = writeDependencyGraph(ctx, s, out, r, snapshot, *kind)
+		}
 
-	ctx, cancel := context.WithTimeout(ctx, s.timeout)
-	defer cancel()
+		if err != nil {
+			return exitError, err
+		}
 
-	r, snapshot, err := s.load(ctx, cfg, source, s.projectOptions(), index.BuildGraphs)
-	if err != nil {
-		return exitError, err
-	}
+		if r.Status != analysis.Complete {
+			return exitError, nil
+		}
 
-	if r.Status != analysis.Complete && !s.partial {
-		return exitError, incomplete(r)
-	}
-
-	if *kind == report.CallGraphKind {
-		err = writeCallGraph(ctx, s, out, r, snapshot, *symbol, *depth)
-	} else {
-		err = writeDependencyGraph(ctx, s, out, r, snapshot, *kind)
-	}
-
-	if err != nil {
-		return exitError, err
-	}
-
-	if r.Status != analysis.Complete {
-		return exitError, nil
-	}
-
-	return exitOK, nil
+		return exitOK, nil
+	})
 }
 
 const (

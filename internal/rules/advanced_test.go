@@ -237,6 +237,67 @@ func local() {}
 	t.Error("missing public contract for Example")
 }
 
+func TestContractLinksRecognizeEquivalentHTTPSURLs(t *testing.T) {
+	t.Parallel()
+	i := advancedIndex(t, `package fixture
+
+// Canonical links to [the implementation].
+//
+// [the implementation]: https://pkg.go.dev/example.test/advanced#local
+func Canonical() {}
+
+// Equivalent links to [the implementation].
+//
+// [the implementation]: https://PKG.Go.DEV:443/example.test/advanced#local
+func Equivalent() {}
+
+// OtherPort links to [the implementation].
+//
+// [the implementation]: https://pkg.go.dev:444/example.test/advanced#local
+func OtherPort() {}
+
+// OtherPath links to [the implementation].
+//
+// [the implementation]: https://pkg.go.dev/example.test/Advanced#local
+func OtherPath() {}
+
+// EscapedLetter links to [the implementation].
+//
+// [the implementation]: https://pkg.go.dev/example.test/%61dvanced#local
+func EscapedLetter() {}
+
+// EscapedSlash links to [the implementation].
+//
+// [the implementation]: https://pkg.go.dev/example.test%2fadvanced#local
+func EscapedSlash() {}
+
+func local() {}
+`)
+	items, err := rules.ContractFacts(t.Context(), i)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]int{
+		"Canonical": 1, "Equivalent": 1, "OtherPort": 0, "OtherPath": 0,
+		"EscapedLetter": 1, "EscapedSlash": 0,
+	}
+	const prefix = "example.test/advanced#func:"
+	for _, item := range items {
+		name := strings.TrimPrefix(item.Subject, prefix)
+		count, exists := want[name]
+		if !exists {
+			continue
+		}
+		if len(item.Evidence) != count || count == 1 && item.Evidence[0].Target != prefix+"local" {
+			t.Errorf("GoDoc link for %s = %+v, want %d link(s) to local", name, item.Evidence, count)
+		}
+		delete(want, name)
+	}
+	if len(want) != 0 {
+		t.Errorf("missing contract inventory for %v", want)
+	}
+}
+
 func TestTypedDecisionPredicates(t *testing.T) {
 	t.Parallel()
 	i := advancedIndex(t, `package fixture

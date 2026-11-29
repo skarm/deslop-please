@@ -14,6 +14,13 @@ type sarifMessage struct {
 	Text string `json:"text"`
 }
 
+func literalSARIFMessage(text string) sarifMessage {
+	// SARIF 2.1.0 §3.11.5 reserves braces for message placeholders.
+	text = strings.ReplaceAll(text, "{", "{{")
+
+	return sarifMessage{Text: strings.ReplaceAll(text, "}", "}}")}
+}
+
 type sarifLocation struct {
 	ID       int `json:"id,omitempty"`
 	Physical struct {
@@ -108,7 +115,7 @@ func writeSARIF(w io.Writer, r analysis.Report) error {
 			level = "warning"
 		}
 
-		n := notification{Level: level, Message: sarifMessage{issue.Message}}
+		n := notification{Level: level, Message: literalSARIFMessage(issue.Message)}
 		if issue.Location != nil && issue.Location.Path != "" {
 			n.Locations = []sarifLocation{toSARIFLocation(*issue.Location, 0)}
 		}
@@ -139,7 +146,7 @@ func findingToSARIF(f analysis.Finding, ruleIndex int) sarifResult {
 
 	rs := sarifResult{
 		RuleID: f.RuleID, RuleIndex: ruleIndex, Level: level,
-		Message: sarifMessage{f.Message}, Fingerprints: sarifFingerprints{Deslop: f.Fingerprint},
+		Message: literalSARIFMessage(f.Message), Fingerprints: sarifFingerprints{Deslop: f.Fingerprint},
 		Properties: sarifProperties{
 			Baseline: f.Baseline, BaselineEvidence: f.BaselineEvidence, Category: f.Category, Confidence: f.Confidence,
 			Evidence: sarifEvidence(f.Evidence), OwnerCounts: f.OwnerCounts, Subject: f.Subject, SuppressionAudit: f.SuppressionAudit,

@@ -52,7 +52,7 @@ func SetDiagnosticScope(coverage *analysis.Coverage, p *project.Project, cfg con
 				slices.Contains(rule.Requires, analysis.CapabilitySemanticModuleContext)
 		}
 
-		if rule.usesDecisionPolicy() {
+		if definitionFor(rule).usesDecisionPolicy {
 			usesDecisions = true
 		}
 	}

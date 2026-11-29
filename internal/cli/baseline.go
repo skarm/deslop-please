@@ -8,9 +8,9 @@ import (
 	"io"
 	"slices"
 
+	"github.com/skarm/deslop-please/internal/analysis"
 	"github.com/skarm/deslop-please/internal/baseline"
 	"github.com/skarm/deslop-please/internal/report"
-	"github.com/skarm/deslop-please/internal/rules"
 )
 
 const (
@@ -53,25 +53,16 @@ func baselineCommand(ctx context.Context, args []string, out io.Writer) (int, er
 		return exitError, err
 	}
 
-	cfg, source, err := s.resolve(f)
-	if err != nil {
-		return exitError, err
-	}
+	return s.withAnalysis(ctx, f, func(ctx context.Context, r analysis.Report) (int, error) {
+		return s.finishBaseline(ctx, out, mode, r)
+	})
+}
 
-	selected, err := rules.Select(cfg, commaList(s.include), commaList(s.exclude))
-	if err != nil {
-		return exitError, err
-	}
-
-	ctx, cancel := context.WithTimeout(ctx, s.timeout)
-	defer cancel()
-
-	r, err := s.analyze(ctx, cfg, source, selected)
-	if err != nil {
-		return exitError, err
-	}
-
-	var base baseline.File
+func (s *scope) finishBaseline(ctx context.Context, out io.Writer, mode string, r analysis.Report) (int, error) {
+	var (
+		base baseline.File
+		err  error
+	)
 
 	switch mode {
 	case baselineCreate:
