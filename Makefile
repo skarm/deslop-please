@@ -1,17 +1,23 @@
 GOLANGCI_LINT ?= golangci-lint
 
-.PHONY: lint lint-linux lint-darwin lint-windows
+lint_default_targets := lint-linux lint-darwin lint-windows
+lint_probe_targets := $(addsuffix -performanceprobe,$(lint_default_targets))
+lint_targets := $(lint_default_targets) $(lint_probe_targets)
+
+.PHONY: lint $(lint_targets)
 
 lint:
-	@$(MAKE) --no-print-directory --keep-going lint-linux lint-darwin lint-windows
+	@$(MAKE) --no-print-directory --keep-going $(lint_targets)
 
-# Cover both platform implementations and include the tagged performance probe.
-lint-linux: export GOOS := linux
-lint-darwin: export GOOS := darwin
-lint-windows: export GOOS := windows
+lint-linux lint-linux-performanceprobe: export GOOS := linux
+lint-darwin lint-darwin-performanceprobe: export GOOS := darwin
+lint-windows lint-windows-performanceprobe: export GOOS := windows
 
-lint-linux lint-darwin lint-windows: export GOARCH := amd64
-lint-linux lint-darwin lint-windows: export CGO_ENABLED := 0
-lint-linux lint-darwin lint-windows:
-	@echo Linting $(GOOS)/$(GOARCH)
-	"$(GOLANGCI_LINT)" run -v --allow-serial-runners --build-tags performanceprobe ./...
+$(lint_targets): export GOARCH := amd64
+$(lint_targets): export CGO_ENABLED := 0
+# Clear inherited build tags before selecting the lint configuration.
+$(lint_targets): export GOFLAGS := $(GOFLAGS) -tags=
+$(lint_probe_targets): lint_build_flags := --build-tags performanceprobe
+$(lint_targets):
+	@echo Linting $(GOOS)/$(GOARCH) $(if $(lint_build_flags),with performanceprobe,without build tags)
+	"$(GOLANGCI_LINT)" run -v --allow-serial-runners $(lint_build_flags) ./...
