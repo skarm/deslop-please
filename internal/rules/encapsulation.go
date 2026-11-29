@@ -143,7 +143,7 @@ func readAPILeakOptions(data jsontext.Value) (apiLeakOptions, []config.Pattern, 
 	return options, patterns, nil
 }
 
-func encapsulation(ctx context.Context, id string, i *index.Index, cfg config.Config, options jsontext.Value) ([]analysis.Finding, []analysis.Item, bool, error) {
+func encapsulation(ctx context.Context, id string, i *index.Index, groups []config.Group, options jsontext.Value) ([]analysis.Finding, []analysis.Item, bool, error) {
 	switch id {
 	case ruleFieldLeak:
 		opt, err := readFieldLeakOptions(options)
@@ -160,7 +160,7 @@ func encapsulation(ctx context.Context, id string, i *index.Index, cfg config.Co
 			return nil, nil, false, err
 		}
 
-		findings, inventory, err := apiLeaks(ctx, i, cfg, opt, patterns)
+		findings, inventory, err := apiLeaks(ctx, i, groups, opt, patterns)
 
 		return findings, inventory, false, err
 	default:

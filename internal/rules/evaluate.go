@@ -344,7 +344,7 @@ func runRelationships(ctx context.Context, rule Selection, s Snapshot, cfg confi
 }
 
 func runEncapsulation(ctx context.Context, rule Selection, s Snapshot, cfg config.Config) ([]analysis.Finding, []analysis.Item, bool, error) {
-	return encapsulation(ctx, rule.ID, s.Index, cfg, rule.Options)
+	return encapsulation(ctx, rule.ID, s.Index, cfg.Groups, rule.Options)
 }
 
 func runDepth(ctx context.Context, rule Selection, s Snapshot, _ config.Config) ([]analysis.Finding, []analysis.Item, bool, error) {

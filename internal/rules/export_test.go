@@ -53,11 +53,11 @@ func Depth(ctx context.Context, id string, i *index.Index, options jsontext.Valu
 }
 
 func Encapsulation(ctx context.Context, id string, i *index.Index, cfg config.Config, options jsontext.Value) ([]analysis.Finding, []analysis.Item, bool, error) {
-	return encapsulation(ctx, id, i, cfg, options)
+	return encapsulation(ctx, id, i, cfg.Groups, options)
 }
 
 func APILeaks(ctx context.Context, i *index.Index, cfg config.Config, opt apiLeakOptions, patterns []config.Pattern) ([]analysis.Finding, []analysis.Item, error) {
-	return apiLeaks(ctx, i, cfg, opt, patterns)
+	return apiLeaks(ctx, i, cfg.Groups, opt, patterns)
 }
 
 func CheckBoundaries(ctx context.Context, groups *GroupContext, cfg config.Config, options boundaryOptions) ([]analysis.Finding, error) {

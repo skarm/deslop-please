@@ -19,8 +19,8 @@ type typeWitness struct {
 	route       string
 }
 
-func apiLeaks(ctx context.Context, i *index.Index, cfg config.Config, opt apiLeakOptions, patterns []config.Pattern) ([]analysis.Finding, []analysis.Item, error) {
-	if err := opt.validateGroups(cfg.Groups); err != nil {
+func apiLeaks(ctx context.Context, i *index.Index, groups []config.Group, opt apiLeakOptions, patterns []config.Pattern) ([]analysis.Finding, []analysis.Item, error) {
+	if err := opt.validateGroups(groups); err != nil {
 		return nil, nil, err
 	}
 
@@ -31,7 +31,7 @@ func apiLeaks(ctx context.Context, i *index.Index, cfg config.Config, opt apiLea
 
 	hasPolicy := len(patterns) != 0 || len(opt.ForbiddenGroups) != 0
 	matchPolicy := func(path string) (string, error) {
-		return forbiddenAPIPolicy(path, cfg.Groups, opt.ForbiddenGroups, patterns)
+		return forbiddenAPIPolicy(path, groups, opt.ForbiddenGroups, patterns)
 	}
 
 	var (

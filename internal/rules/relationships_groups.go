@@ -237,7 +237,7 @@ func checkBoundaries(ctx context.Context, groups *GroupContext, cfg config.Confi
 
 		var err error
 
-		findings, err = walkBoundary(ctx, source.ID, group, packages.Profile(), boundary, out, resolved, depthLimit, options.Transitive, &totalWalkEdges, findings)
+		findings, err = walkBoundary(ctx, source.ID, packages.Profile(), boundary, out, resolved, depthLimit, options.Transitive, &totalWalkEdges, findings)
 		if err != nil {
 			return findings, err
 		}
@@ -246,7 +246,7 @@ func checkBoundaries(ctx context.Context, groups *GroupContext, cfg config.Confi
 	return findings, ctx.Err()
 }
 
-func walkBoundary(ctx context.Context, source, group, profile string, boundary config.Boundary, out map[string][]graph.Edge, resolved map[string]string, depthLimit int, transitive bool, totalWalkEdges *int, findings []analysis.Finding) ([]analysis.Finding, error) {
+func walkBoundary(ctx context.Context, source, profile string, boundary config.Boundary, out map[string][]graph.Edge, resolved map[string]string, depthLimit int, transitive bool, totalWalkEdges *int, findings []analysis.Finding) ([]analysis.Finding, error) {
 	const maxBoundaryWalkEdges = 100_000
 
 	visits := []boundaryVisit{{target: source}}
@@ -285,7 +285,7 @@ func walkBoundary(ctx context.Context, source, group, profile string, boundary c
 				continue
 			}
 
-			findings = recordBoundaryViolation(findings, visits, violations, source, group, to, profile)
+			findings = recordBoundaryViolation(findings, visits, violations, source, boundary.From, to, profile)
 		}
 	}
 
