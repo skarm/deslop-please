@@ -192,9 +192,9 @@ func (s *scope) readWorkspace(tree *os.Root) (*modfile.WorkFile, []string, error
 		seenDirs[resolved] = struct{}{}
 
 		moduleDirs = append(moduleDirs, dir)
-		// Rebase relative paths in the scratch workspace but preserve
-		// their logical spelling. Go doesn't canonicalize use symlinks.
-		use.Syntax.Token[len(use.Syntax.Token)-1] = modfile.AutoQuote(filepath.ToSlash(dir))
+		// Go compares absolute use paths verbatim with native paths from
+		// package discovery. Keep the native separators and symlink spelling.
+		use.Syntax.Token[len(use.Syntax.Token)-1] = modfile.AutoQuote(dir)
 	}
 
 	return workspace, moduleDirs, nil
@@ -297,7 +297,7 @@ func (s *scope) checkReplacements(base string, replacements []*modfile.Replace, 
 			// Retain the original spelling of the absolute path. A symlink in
 			// a replacement path must behave as it would in the original file.
 			line := replace.Syntax
-			line.Token[len(line.Token)-1] = modfile.AutoQuote(filepath.ToSlash(declaration))
+			line.Token[len(line.Token)-1] = modfile.AutoQuote(declaration)
 		}
 
 		if _, inside := relative(s.root, declaration); !inside {
