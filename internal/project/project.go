@@ -15,6 +15,7 @@ import (
 	"go/parser"
 	"go/scanner"
 	"go/token"
+	"iter"
 	"maps"
 	"os"
 	"path/filepath"
@@ -87,6 +88,32 @@ type Project struct {
 
 	modules              []moduleScope
 	unresolvedTestEmbeds bool
+}
+
+// PackageCount returns the number of package variants in the full snapshot.
+func (p *Project) PackageCount() int { return len(p.Packages) }
+
+// TargetPackages yields the selected package variants in snapshot order.
+func (p *Project) TargetPackages() iter.Seq[Package] {
+	return func(yield func(Package) bool) {
+		for i := range p.Packages {
+			pkg := &p.Packages[i]
+			if pkg.Target && !yield(*pkg) {
+				return
+			}
+		}
+	}
+}
+
+// TargetProductionPackages yields the selected ordinary build packages in snapshot order.
+func (p *Project) TargetProductionPackages() iter.Seq[Package] {
+	return func(yield func(Package) bool) {
+		for pkg := range p.TargetPackages() {
+			if pkg.Variant == Production && !yield(pkg) {
+				return
+			}
+		}
+	}
 }
 
 // Package describes one package variant. Raw includes import metadata for

@@ -139,15 +139,13 @@ func (p *Project) checkPatternMatches(metadata []packageMetadata, listErr error)
 	} else {
 		targets := make(map[string]struct{})
 
-		for _, pkg := range p.Packages {
-			if pkg.Target {
-				path := pkg.ImportPath
-				if pkg.Raw.ForTest != "" {
-					path = pkg.Raw.ForTest
-				}
-
-				targets[path] = struct{}{}
+		for pkg := range p.TargetPackages() {
+			path := pkg.ImportPath
+			if pkg.Raw.ForTest != "" {
+				path = pkg.Raw.ForTest
 			}
+
+			targets[path] = struct{}{}
 		}
 
 		matched := make(map[string]struct{})

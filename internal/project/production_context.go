@@ -28,10 +28,8 @@ func LoadProductionContext(ctx context.Context, current *Project, requestedPatte
 
 	var selectedProduction []productionTarget
 
-	for _, pkg := range current.Packages {
-		if pkg.Target && pkg.Variant == Production {
-			selectedProduction = append(selectedProduction, productionTarget{pkg.ImportPath, pkg.Directory})
-		}
+	for pkg := range current.TargetProductionPackages() {
+		selectedProduction = append(selectedProduction, productionTarget{pkg.ImportPath, pkg.Directory})
 	}
 
 	if len(selectedProduction) == 0 {
@@ -55,7 +53,7 @@ func LoadProductionContext(ctx context.Context, current *Project, requestedPatte
 		return whole, errors.New("upstream module-cycle context has incomplete Go packages")
 	}
 
-	if !sameSelectedProduction(current.Packages, whole.Packages) {
+	if !sameSelectedProduction(current, whole) {
 		return whole, errors.New("selected Go packages changed while preparing upstream module-cycle context")
 	}
 
@@ -98,20 +96,14 @@ func (s *scope) includeSelectedProduction(ctx context.Context, tool *goTool, pro
 	return nil
 }
 
-func sameSelectedProduction(selected, whole []Package) bool {
+func sameSelectedProduction(selected, whole *Project) bool {
 	available := make(map[string]Package)
 
-	for _, pkg := range whole {
-		if pkg.Target && pkg.Variant == Production {
-			available[pkg.ImportPath] = pkg
-		}
+	for pkg := range whole.TargetProductionPackages() {
+		available[pkg.ImportPath] = pkg
 	}
 
-	for _, pkg := range selected {
-		if !pkg.Target || pkg.Variant != Production {
-			continue
-		}
-
+	for pkg := range selected.TargetProductionPackages() {
 		expanded, exists := available[pkg.ImportPath]
 		if !exists || pkg.ModulePath != expanded.ModulePath ||
 			!slices.EqualFunc(pkg.Files, expanded.Files, func(a, b File) bool {

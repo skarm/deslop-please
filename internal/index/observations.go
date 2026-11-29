@@ -56,9 +56,9 @@ func (b *builder) observations(file *ast.File) {
 		return
 	}
 
-	pkg, source := b.pkg, b.file
+	fset, source := b.pkg.Raw.Fset, b.file
 	pos := func(pos token.Pos) analysis.Location {
-		at := pkg.Raw.Fset.PositionFor(pos, false)
+		at := fset.PositionFor(pos, false)
 		return analysis.Location{Path: source.Path, Line: at.Line, Column: source.Column(at.Offset, at.Column)}
 	}
 	// Only already resolved objects appear in these immutable block records.

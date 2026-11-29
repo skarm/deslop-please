@@ -14,19 +14,9 @@ import (
 )
 
 func productionPackages(p *project.Project) []project.Package {
-	var packages []project.Package
-
-	for _, pkg := range p.Packages {
-		if pkg.Target && pkg.Variant == project.Production {
-			packages = append(packages, pkg)
-		}
-	}
-
-	slices.SortFunc(packages, func(a, b project.Package) int {
+	return slices.SortedFunc(p.TargetProductionPackages(), func(a, b project.Package) int {
 		return cmp.Compare(a.ImportPath, b.ImportPath)
 	})
-
-	return packages
 }
 
 func metric(subject, pkg string, values map[string]float64) analysis.Item {

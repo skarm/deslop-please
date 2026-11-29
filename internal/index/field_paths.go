@@ -10,7 +10,7 @@ import (
 
 // Objectpath may select any reachable package root. For a local struct, use
 // its original declaration and the same field indices in every typed view.
-func (b *builder) indexNestedFieldIDs(packages []project.Package) error {
+func (b *builder) indexNestedFieldIDs(p *project.Project) error {
 	if len(b.fieldTypes) == 0 {
 		return nil
 	}
@@ -20,10 +20,11 @@ func (b *builder) indexNestedFieldIDs(packages []project.Package) error {
 		names[name.Package] = append(names[name.Package], name)
 	}
 
-	pending := make([]*types.Package, 0, len(packages))
-	for _, p := range packages {
-		if p.Target && p.Raw != nil && p.Raw.Types != nil {
-			pending = append(pending, p.Raw.Types)
+	pending := make([]*types.Package, 0, p.PackageCount())
+
+	for pkg := range p.TargetPackages() {
+		if pkg.Raw != nil && pkg.Raw.Types != nil {
+			pending = append(pending, pkg.Raw.Types)
 		}
 	}
 

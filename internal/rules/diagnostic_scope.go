@@ -127,10 +127,8 @@ func projectScopeFingerprint(p *project.Project, cfg config.Config) (string, err
 
 	modules := make(map[string]struct{})
 
-	for _, pkg := range p.Packages {
-		if pkg.Target {
-			modules[pkg.ModulePath] = struct{}{}
-		}
+	for pkg := range p.TargetPackages() {
+		modules[pkg.ModulePath] = struct{}{}
 	}
 
 	patterns := slices.Clone(p.Patterns)

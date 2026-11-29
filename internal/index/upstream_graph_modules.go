@@ -20,10 +20,8 @@ func BuildUpstreamModuleGraph(ctx context.Context, selected, universe *project.P
 
 	focus := make(map[string]struct{})
 
-	for _, pkg := range selected.Packages {
-		if pkg.Target && pkg.Variant == project.Production {
-			focus[pkg.ImportPath] = struct{}{}
-		}
+	for pkg := range selected.TargetProductionPackages() {
+		focus[pkg.ImportPath] = struct{}{}
 	}
 
 	builder, err := graph.NewBuilder(selected.Profile.ID, graph.Limits{})
@@ -33,12 +31,12 @@ func BuildUpstreamModuleGraph(ctx context.Context, selected, universe *project.P
 
 	known := make(map[string]struct{})
 
-	for _, pkg := range universe.Packages {
+	for pkg := range universe.TargetProductionPackages() {
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
 
-		if pkg.Variant != project.Production || !pkg.Target || pkg.Ownership != project.Local || pkg.ModulePath == "" {
+		if pkg.Ownership != project.Local || pkg.ModulePath == "" {
 			continue
 		}
 

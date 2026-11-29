@@ -62,10 +62,8 @@ func (s *scope) load(ctx context.Context, cfg config.Config, source string, opti
 			Tests: p.Profile.Tests, Workspace: p.Profile.Workspace, Offline: p.Profile.Offline, Vendor: p.Profile.Vendor, CGO: p.Profile.CGO,
 		},
 	}
-	for _, pkg := range p.Packages {
-		if pkg.Target {
-			r.Coverage.Packages = append(r.Coverage.Packages, pkg.ID)
-		}
+	for pkg := range p.TargetPackages() {
+		r.Coverage.Packages = append(r.Coverage.Packages, pkg.ID)
 	}
 
 	r.Issues = appendProjectIssues(r.Issues, p.Issues)

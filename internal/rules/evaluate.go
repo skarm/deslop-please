@@ -393,20 +393,21 @@ func runRepetition(ctx context.Context, rule Selection, s Snapshot, _ config.Con
 }
 
 func runPackageInventory(ctx context.Context, _ Selection, s Snapshot, _ config.Config) ([]analysis.Finding, []analysis.Item, bool, error) {
-	items := make([]analysis.Item, 0, len(s.Project.Packages))
-	for _, pkg := range s.Project.Packages {
+	items := make([]analysis.Item, 0, s.Project.PackageCount())
+
+	for pkg := range s.Project.TargetPackages() {
 		if err := ctx.Err(); err != nil {
 			return nil, nil, false, err
-		}
-
-		if !pkg.Target {
-			continue
 		}
 
 		items = append(items, analysis.Item{
 			Kind: "package", Subject: pkg.ID, Package: pkg.ImportPath,
 			Values: map[string]float64{"compiledFiles": float64(len(pkg.Files))}, Detail: pkg.Variant,
 		})
+	}
+
+	if err := ctx.Err(); err != nil {
+		return nil, nil, false, err
 	}
 
 	return nil, items, false, nil

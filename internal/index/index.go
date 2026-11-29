@@ -9,6 +9,7 @@ import (
 	"go/ast"
 	"go/token"
 	"go/types"
+	"iter"
 	"slices"
 	"sort"
 	"strconv"
@@ -200,7 +201,7 @@ func (i *Index) rememberSymbolID(legacy, canonical string) {
 type builder struct {
 	ctx context.Context
 	*Index
-	pkg             *project.Package
+	pkg             project.Package
 	file            project.File
 	ids             map[types.Object]string
 	owners          map[ast.Node]string
@@ -236,19 +237,20 @@ func Build(ctx context.Context, p *project.Project) (*Index, error) {
 		fieldTypes: p.FieldTypes, fieldOwners: make(map[project.TypeName]project.TypeName),
 		fieldPathsSeen: make(map[*types.Var]struct{}),
 	}
-	b.indexExternalTestNamespaces(p.Packages)
+	targets := p.TargetPackages()
+	b.indexExternalTestNamespaces(targets)
 
-	if err := b.indexNestedFieldIDs(p.Packages); err != nil {
+	if err := b.indexNestedFieldIDs(p); err != nil {
 		return nil, err
 	}
 
 	// Declare every target first, so a reference always resolves to a declaration
 	// independently of package order.
-	if err := b.indexFiles(p.Packages, b.declare); err != nil {
+	if err := b.indexFiles(targets, b.declare); err != nil {
 		return nil, err
 	}
 
-	if err := b.indexFiles(p.Packages, func(file *ast.File) {
+	if err := b.indexFiles(targets, func(file *ast.File) {
 		b.collect(file)
 		b.observations(file)
 		b.docLinks(file)
@@ -295,9 +297,9 @@ func Build(ctx context.Context, p *project.Project) (*Index, error) {
 	return result, nil
 }
 
-func (b *builder) indexExternalTestNamespaces(packages []project.Package) {
-	for _, pkg := range packages {
-		if !pkg.Target || pkg.Variant != project.ExternalTest || pkg.Raw == nil || pkg.Raw.Types == nil {
+func (b *builder) indexExternalTestNamespaces(targets iter.Seq[project.Package]) {
+	for pkg := range targets {
+		if pkg.Variant != project.ExternalTest || pkg.Raw == nil || pkg.Raw.Types == nil {
 			continue
 		}
 
@@ -320,10 +322,9 @@ func (b *builder) symbolNamespace(pkg *types.Package) string {
 	return pkg.Path()
 }
 
-func (b *builder) indexFiles(packages []project.Package, index func(*ast.File)) error {
-	for i := range packages {
-		pkg := &packages[i]
-		if !pkg.Target || pkg.Raw.TypesInfo == nil || pkg.Raw.Fset == nil {
+func (b *builder) indexFiles(targets iter.Seq[project.Package], index func(*ast.File)) error {
+	for pkg := range targets {
+		if pkg.Raw.TypesInfo == nil || pkg.Raw.Fset == nil {
 			continue
 		}
 

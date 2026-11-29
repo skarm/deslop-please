@@ -198,8 +198,8 @@ func directoryMetrics(ctx context.Context, p *project.Project, files []index.Fil
 		}
 	}
 
-	for _, pkg := range p.Packages {
-		if dir := byDirectory[pkg.Directory]; dir != nil && pkg.Target && pkg.Variant == project.Production {
+	for pkg := range p.TargetProductionPackages() {
+		if dir := byDirectory[pkg.Directory]; dir != nil {
 			dir.fsDirectories = pkg.Subdirectories
 			dir.fsFiles = len(pkg.SourceFiles)
 			dir.filesystemKnown = true

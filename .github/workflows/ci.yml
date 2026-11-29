@@ -44,7 +44,7 @@ jobs:
         shell: bash
         run: |
           GOBIN="$RUNNER_TEMP/deslop-lint-bin" go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.15.0
-          "$RUNNER_TEMP/deslop-lint-bin/golangci-lint" run --build-tags performanceprobe ./...
+          make lint GOLANGCI_LINT="$RUNNER_TEMP/deslop-lint-bin/golangci-lint"
       - name: Check release builder
         if: runner.os == 'Linux'
         shell: bash
