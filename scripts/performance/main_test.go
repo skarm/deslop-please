@@ -41,7 +41,8 @@ func TestProbeSamplesPipeline(t *testing.T) {
 	names := make([]string, 0, len(got.Stages))
 	for _, phase := range got.Stages {
 		names = append(names, phase.Name)
-		if phase.WallMilliseconds <= 0 || phase.HeapBytes == 0 ||
+		// A short phase can start and finish on the same clock tick.
+		if phase.WallMilliseconds < 0 || phase.HeapBytes == 0 ||
 			phase.Name == "load" && phase.AllocatedBytes == 0 {
 			t.Errorf("missing measurements for %s: %+v", phase.Name, phase)
 		}
