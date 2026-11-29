@@ -247,7 +247,7 @@ func Load(ctx context.Context, options Options) (*Project, error) {
 		Logf: func(string, ...any) {},
 	}
 
-	loaded, fieldContext, err := s.loadPackages(ctx, cfg, &source, tool.goroot)
+	loaded, fieldContext, err := s.loadPackages(ctx, cfg, &source)
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
@@ -283,6 +283,7 @@ func Load(ctx context.Context, options Options) (*Project, error) {
 		return nil, err
 	}
 
+	result.Complete = len(result.Issues) == 0
 	if err := result.checkTestEmbedInventory(ctx, tool); err != nil {
 		return nil, err
 	}
@@ -291,14 +292,14 @@ func Load(ctx context.Context, options Options) (*Project, error) {
 }
 
 // loadPackages checks the compilation inventory before requesting export data.
-func (s *scope) loadPackages(ctx context.Context, cfg packages.Config, source *sourceParser, goroot string) ([]*packages.Package, []*packages.Package, error) {
+func (s *scope) loadPackages(ctx context.Context, cfg packages.Config, source *sourceParser) ([]*packages.Package, []*packages.Package, error) {
 	metadata, known, err := compilationInventory(ctx, cfg, s.patterns)
 	if err != nil {
 		return nil, nil, err
 	}
 
 	cfg.Mode = packages.LoadSyntax | packageLoadMetadata
-	if contextPackages := s.fieldContextRoots(cfg, metadata, known, goroot); len(contextPackages) != 0 {
+	if contextPackages := s.fieldContextRoots(cfg, metadata, known); len(contextPackages) != 0 {
 		if loaded, ok := loadSharedFieldContext(cfg, s.patterns[0], metadata, contextPackages, source); ok {
 			if err := bindSemanticPackages(ctx, known, loaded); err != nil {
 				return nil, nil, err
@@ -700,12 +701,22 @@ func (p *Project) collect(ctx context.Context, s *scope, roots []*packages.Packa
 	slices.SortFunc(p.Packages, func(a, b Package) int { return strings.Compare(a.ID, b.ID) })
 	slices.SortFunc(p.Issues, compareIssue)
 	p.Issues = slices.Compact(p.Issues)
-	p.Complete = len(p.Issues) == 0
 
 	return nil
 }
 
 func (s *scope) classify(raw *packages.Package, initial bool, goroot string) Package {
+	pkg := s.describePackage(raw)
+	classifyStandard(&pkg, raw, goroot)
+
+	hasSource := len(raw.CompiledGoFiles) != 0 || len(raw.GoFiles) != 0
+	pkg.Target = initial && pkg.ID != "" && pkg.Ownership == Local && pkg.Variant != TestMain && pkg.Variant != TestContext && hasSource
+
+	return pkg
+}
+
+// describePackage identifies package metadata and membership in the selected modules.
+func (s *scope) describePackage(raw *packages.Package) Package {
 	pkg := Package{
 		ID:         stablePackageID(raw.ID),
 		ImportPath: stablePackageID(raw.PkgPath),
@@ -730,22 +741,10 @@ func (s *scope) classify(raw *packages.Package, initial bool, goroot string) Pac
 		}
 	}
 
-	s.classifyOwnership(&pkg, raw, goroot)
-
-	hasSource := len(raw.CompiledGoFiles) != 0 || len(raw.GoFiles) != 0
-
-	pkg.Target = initial && pkg.ID != "" && pkg.Ownership == Local && pkg.Variant != TestMain && pkg.Variant != TestContext && hasSource
-
-	return pkg
-}
-
-func (s *scope) classifyOwnership(pkg *Package, raw *packages.Package, goroot string) {
-	if raw.Dir == "" {
-		return
-	}
-
-	if _, inside := relative(filepath.Join(goroot, "src"), raw.Dir); inside && raw.Module == nil {
-		pkg.Ownership = Standard
+	// Go normally includes Module for local packages. The fallback is only
+	// for erroneous packages in scope.
+	if raw.Dir == "" || pkg.ModulePath == "" && raw.Name != "" {
+		return pkg
 	}
 
 	for _, mod := range s.modules {
@@ -757,17 +756,23 @@ func (s *scope) classifyOwnership(pkg *Package, raw *packages.Package, goroot st
 			continue
 		}
 
-		if pkg.ModulePath == "" && raw.Name != "" {
-			// Go normally includes Module for local packages. The
-			// fallback is only for erroneous packages in scope.
-			continue
-		}
-
 		pkg.Ownership = Local
 		pkg.ModuleDir = mod.dir
 		pkg.ModuleRoot, _ = relative(s.root, mod.dir)
 
+		break
+	}
+
+	return pkg
+}
+
+func classifyStandard(pkg *Package, raw *packages.Package, goroot string) {
+	if pkg.Ownership == Local || raw.Dir == "" || raw.Module != nil {
 		return
+	}
+
+	if _, inside := relative(filepath.Join(goroot, "src"), raw.Dir); inside {
+		pkg.Ownership = Standard
 	}
 }
 

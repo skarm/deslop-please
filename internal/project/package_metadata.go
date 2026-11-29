@@ -168,7 +168,6 @@ func (p *Project) checkPatternMatches(metadata []packageMetadata, listErr error)
 	}
 
 	slices.SortFunc(p.Issues, compareIssue)
-	p.Complete = len(p.Issues) == 0
 }
 
 func (s *scope) layoutFiles(ctx context.Context, metadata []packageMetadata, source *sourceParser) ([]File, error) {

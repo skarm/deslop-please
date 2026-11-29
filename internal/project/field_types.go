@@ -55,7 +55,7 @@ func FieldTypeName(t types.Type, qualify func(*types.Package) string) TypeName {
 
 // fieldContextRoots selects the local production dependencies whose syntax
 // can be loaded with the original targets in a single-module recursive scan.
-func (s *scope) fieldContextRoots(cfg packages.Config, roots []*packages.Package, known map[string]*packages.Package, goroot string) []*packages.Package {
+func (s *scope) fieldContextRoots(cfg packages.Config, roots []*packages.Package, known map[string]*packages.Package) []*packages.Package {
 	if cfg.Tests || s.options.Workspace || s.options.LayoutContext || len(s.patterns) != 1 || len(roots) == 0 || len(roots) == len(known) {
 		return nil
 	}
@@ -95,7 +95,7 @@ func (s *scope) fieldContextRoots(cfg packages.Config, roots []*packages.Package
 			continue
 		}
 
-		pkg := s.classify(raw, false, goroot)
+		pkg := s.describePackage(raw)
 		if pkg.Ownership != Local || pkg.Variant != Production || pkg.ID == "" {
 			continue
 		}
@@ -308,7 +308,6 @@ func (p *Project) recordFieldContext(ctx context.Context, expected, loaded []*pa
 	}
 
 	if !sameScope(expected, loaded) {
-		p.Complete = false
 		p.Issues = append(p.Issues, Issue{Kind: issueLoad, Message: "local Go field declarations could not be loaded in the same build profile"})
 
 		return nil
@@ -316,7 +315,6 @@ func (p *Project) recordFieldContext(ctx context.Context, expected, loaded []*pa
 
 	for _, pkg := range loaded {
 		if pkg.IllTyped || len(pkg.Errors) != 0 {
-			p.Complete = false
 			p.Issues = append(p.Issues, Issue{Package: pkg.PkgPath, Kind: issueType, Message: "local Go field declarations are incomplete"})
 
 			continue
