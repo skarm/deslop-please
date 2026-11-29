@@ -16,6 +16,8 @@ deslop baseline check --baseline .deslop-baseline.json --format=sarif --output=d
 
 Use exit code 1 to gate changes. Investigate the setup or scan when the command returns code 2. [Baseline behavior](usage.md#baseline-and-suppressions) · [Exit codes](usage.md#exit-codes) · [Trust model](security.md)
 
+Add `--strict-groups` to the CI check when each configured selector should match a package in that build profile and scope. A finding with only expired matching suppressions can fail the baseline check at the configured severity threshold. [Group configuration](usage.md#project-configuration)
+
 ## Coding agents
 
 Copy the template to the Go project root, or merge its workflow into the project's existing instructions. Give the agent access to the local `deslop` CLI and the source. [AGENTS.md template](examples/AGENTS.md)

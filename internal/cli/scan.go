@@ -34,14 +34,7 @@ func scan(ctx context.Context, args []string, out io.Writer) (int, error) {
 
 	return s.withAnalysis(ctx, f, func(ctx context.Context, r analysis.Report) (int, error) {
 		if s.baseline != "" {
-			base, err := baseline.Load(s.baseline)
-			if err != nil {
-				return exitError, err
-			}
-
-			if err := base.Apply(ctx, &r); err != nil {
-				return exitError, err
-			}
+			return s.checkBaseline(ctx, out, r)
 		}
 
 		return s.render(ctx, out, r)
@@ -199,7 +192,8 @@ func (s *scope) render(ctx context.Context, out io.Writer, r analysis.Report) (i
 			continue
 		}
 
-		if s.baseline != "" && finding.Baseline != analysis.BaselineNew && finding.Baseline != analysis.BaselineWorsened {
+		if s.baseline != "" && finding.Suppression != analysis.SuppressionExpired &&
+			finding.Baseline != analysis.BaselineNew && finding.Baseline != analysis.BaselineWorsened {
 			continue
 		}
 

@@ -55,17 +55,18 @@ type Config struct {
 // Scan holds the default scan options. Pointer fields distinguish an omitted
 // setting from an explicitly supplied value.
 type Scan struct {
-	Offline   *bool    `json:"offline,omitempty"`
-	FailOn    *string  `json:"failOn,omitempty"`
-	Timeout   *string  `json:"timeout,omitempty"`
-	GOOS      string   `json:"goos,omitempty"`
-	GOARCH    string   `json:"goarch,omitempty"`
-	Tags      []string `json:"tags,omitempty"`
-	Jobs      *int     `json:"jobs,omitempty"`
-	Tests     bool     `json:"tests,omitempty"`
-	Workspace bool     `json:"workspace,omitempty"`
-	Vendor    bool     `json:"vendor,omitempty"`
-	Partial   bool     `json:"partial,omitempty"`
+	Offline      *bool    `json:"offline,omitempty"`
+	FailOn       *string  `json:"failOn,omitempty"`
+	Timeout      *string  `json:"timeout,omitempty"`
+	GOOS         string   `json:"goos,omitempty"`
+	GOARCH       string   `json:"goarch,omitempty"`
+	Tags         []string `json:"tags,omitempty"`
+	Jobs         *int     `json:"jobs,omitempty"`
+	Tests        bool     `json:"tests,omitempty"`
+	Workspace    bool     `json:"workspace,omitempty"`
+	Vendor       bool     `json:"vendor,omitempty"`
+	Partial      bool     `json:"partial,omitempty"`
+	StrictGroups bool     `json:"strictGroups,omitempty"`
 }
 
 // Rule configures one rule's enablement, severity, and rule-specific options.

@@ -236,7 +236,7 @@ func testPolicyAndBaseline(t *testing.T, exe string) {
 			t.Fatal(err)
 		}
 	}
-	run := func(code int, want string, args ...string) {
+	run := func(code int, want string, args ...string) string {
 		t.Helper()
 		cmd := exec.CommandContext(t.Context(), exe, args...)
 		cmd.Dir = root
@@ -254,20 +254,63 @@ func testPolicyAndBaseline(t *testing.T, exe string) {
 		if status != code || !strings.Contains(out.String()+stderr.String(), want) {
 			t.Fatalf("%v: code %d stdout %q stderr %q, want %d and %q", args, status, out.String(), stderr.String(), code, want)
 		}
+		return out.String()
 	}
 	put("go.mod", "module example.test/policy\n\ngo 1.27.4\n")
 	put("domain/domain.go", `package domain
 import _ "example.test/policy/storage"
 `)
 	put("storage/storage.go", "package storage\n")
-	put(".deslop.json", `{"schemaVersion":1,"groups":[{"id":"domain","packages":["example.test/policy/domain"]},{"id":"store","packages":["example.test/policy/storage/**"]}],"boundaries":[{"from":"domain","deny":["store"]}]}`)
+	const policy = `{"schemaVersion":1,"groups":[{"id":"domain","packages":["example.test/policy/domain"]},{"id":"store","packages":["example.test/policy/storage/**"]}],"boundaries":[{"from":"domain","deny":["store"]}]}`
+	missingGroupPolicy := strings.Replace(policy, `"example.test/policy/storage/**"`, `"example.test/policy/storag/**"`, 1)
+	put(".deslop.json", missingGroupPolicy)
+	run(0, "Analysis complete", "scan")
+	run(2, `architecture group "store" selector "example.test/policy/storag/**" matches no package`, "scan", "--strict-groups")
+	put(".deslop.json", strings.Replace(policy, `"example.test/policy/domain"]`, `"example.test/policy/domain","example.test/policy/domai"]`, 1))
+	data := run(2, `"status": "partial"`, "scan", "--strict-groups", "--partial", "--format=json")
+	var strictReport struct {
+		Issues []struct{ Kind, Message string }
+	}
+	if err := json.Unmarshal([]byte(data), &strictReport); err != nil {
+		t.Fatal(err)
+	}
+	if len(strictReport.Issues) != 1 || strictReport.Issues[0].Kind != "group-selector" ||
+		!strings.Contains(strictReport.Issues[0].Message, `"example.test/policy/domai"`) {
+		t.Fatalf("expected one issue for the unused selector: %s", data)
+	}
+	put(".deslop.json", strings.Replace(policy, `"schemaVersion":1`, `"schemaVersion":1,"scan":{"strictGroups":true}`, 1))
+	run(1, "warning[cross-layer-access]", "scan", "./domain")
+	run(2, `architecture group "domain" selector`, "scan", "./storage")
+	run(0, "Analysis complete", "scan", "--strict-groups=false", "./storage")
+	put(".deslop.json", policy)
 	run(1, "warning[cross-layer-access]", "scan")
-	run(0, "", "baseline", "create", "--output=base.json")
+	run(0, "", "baseline", "create", "--strict-groups", "--output=base.json")
+	put(".deslop.json", missingGroupPolicy)
+	run(2, `architecture group "store" selector`, "baseline", "check", "--baseline=base.json", "--strict-groups")
+	run(2, `"kind": "group-selector"`, "baseline", "check", "--baseline=base.json", "--strict-groups", "--partial", "--format=json")
+	put(".deslop.json", strings.Replace(missingGroupPolicy, `"schemaVersion":1`, `"schemaVersion":1,"scan":{"partial":true}`, 1))
+	run(2, `architecture group "store" selector`, "baseline", "create", "--strict-groups", "--output=invalid.json")
+	run(2, `architecture group "store" selector`, "baseline", "prune", "--baseline=base.json", "--strict-groups", "--output=invalid.json")
+	if _, err := os.Stat(filepath.Join(root, "invalid.json")); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("incomplete analysis produced a baseline snapshot: %v", err)
+	}
+	put(".deslop.json", policy)
 	put("domain/domain.go", `// A line shift preserves a stable fingerprint.
 package domain
 import _ "example.test/policy/storage"
 `)
 	run(0, `"baseline": "existing"`, "baseline", "check", "--baseline=base.json", "--format=json")
+	const suppression = `{"rule":"cross-layer-access","subject":"example.test/policy/domain","reason":"Drain legacy storage","expires":"2099-01-01"}`
+	put(".deslop.json", strings.TrimSuffix(policy, "}")+`,"suppressions":[`+suppression+`]}`)
+	run(0, "", "baseline", "create", "--output=suppressed.json")
+	run(0, `(existing, suppressed)`, "baseline", "check", "--baseline=suppressed.json", "--as-of=2098-12-31")
+	run(1, `(existing, expired)`, "baseline", "check", "--baseline=suppressed.json", "--as-of=2099-01-01")
+	run(1, `(existing, expired)`, "scan", "--baseline=suppressed.json", "--as-of=2099-01-01")
+	run(0, `(existing, expired)`, "baseline", "check", "--baseline=suppressed.json", "--as-of=2099-01-01", "--fail-on=none")
+	const renewal = `{"rule":"cross-layer-access","subject":"example.test/policy/domain","reason":"Approved extension","expires":"2099-02-01"}`
+	put(".deslop.json", strings.TrimSuffix(policy, "}")+`,"suppressions":[`+suppression+`,`+renewal+`]}`)
+	run(0, `(existing, suppressed)`, "baseline", "check", "--baseline=suppressed.json", "--as-of=2099-01-01")
+	put(".deslop.json", policy)
 	put("storage/second/second.go", "package second\n")
 	put("domain/domain.go", `package domain
 import _ "example.test/policy/storage"

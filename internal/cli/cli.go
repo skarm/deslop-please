@@ -31,20 +31,21 @@ const (
 
 // These flag names are also used to detect explicit overrides.
 const (
-	flagConfig    = "config"
-	flagOutput    = "output"
-	flagFormat    = "format"
-	flagFailOn    = "fail-on"
-	flagGOOS      = "goos"
-	flagGOARCH    = "goarch"
-	flagTags      = "tags"
-	flagTimeout   = "timeout"
-	flagJobs      = "jobs"
-	flagTests     = "tests"
-	flagWorkspace = "workspace"
-	flagPartial   = "partial"
-	flagOffline   = "offline"
-	flagVendor    = "vendor"
+	flagConfig       = "config"
+	flagOutput       = "output"
+	flagFormat       = "format"
+	flagFailOn       = "fail-on"
+	flagGOOS         = "goos"
+	flagGOARCH       = "goarch"
+	flagTags         = "tags"
+	flagTimeout      = "timeout"
+	flagJobs         = "jobs"
+	flagTests        = "tests"
+	flagWorkspace    = "workspace"
+	flagPartial      = "partial"
+	flagOffline      = "offline"
+	flagVendor       = "vendor"
+	flagStrictGroups = "strict-groups"
 )
 
 const usage = `Usage: deslop <command> [options]
@@ -304,6 +305,7 @@ type scope struct {
 	timeout                                                      time.Duration
 	jobs                                                         int
 	tests, workspace, partial, offline, vendor                   bool
+	strictGroups                                                 bool
 	patterns, tags                                               []string
 }
 
@@ -351,6 +353,7 @@ func (s *scope) registerProject(f *flag.FlagSet) {
 	f.BoolVar(&s.workspace, flagWorkspace, false, "use go.work in the selected root")
 	f.BoolVar(&s.offline, flagOffline, true, "use only locally available dependencies")
 	f.BoolVar(&s.vendor, flagVendor, false, "use vendored dependencies")
+	f.BoolVar(&s.strictGroups, flagStrictGroups, false, "require each group selector to match a package in scope")
 }
 
 func (s *scope) resolve(f *flag.FlagSet) (config.Config, string, error) {
@@ -386,6 +389,9 @@ func (s *scope) resolve(f *flag.FlagSet) (config.Config, string, error) {
 		return config.Config{}, "", err
 	}
 
+	// Snapshot commands accept only complete analysis, even when the config
+	// enables partial reports for other commands.
+	cfg.Scan.Partial = cfg.Scan.Partial && f.Lookup(flagPartial) != nil
 	s.applyScanDefaults(cfg.Scan, set)
 
 	if err := s.validate(); err != nil {
@@ -396,10 +402,13 @@ func (s *scope) resolve(f *flag.FlagSet) (config.Config, string, error) {
 }
 
 func (s *scope) applyScanDefaults(scan config.Scan, set map[string]struct{}) {
-	switches := map[string]*bool{flagTests: &s.tests, flagWorkspace: &s.workspace, flagPartial: &s.partial, flagVendor: &s.vendor}
+	switches := map[string]*bool{
+		flagTests: &s.tests, flagWorkspace: &s.workspace,
+		flagPartial: &s.partial, flagVendor: &s.vendor, flagStrictGroups: &s.strictGroups,
+	}
 	for key, value := range map[string]bool{
 		flagTests: scan.Tests, flagWorkspace: scan.Workspace,
-		flagPartial: scan.Partial, flagVendor: scan.Vendor,
+		flagPartial: scan.Partial, flagVendor: scan.Vendor, flagStrictGroups: scan.StrictGroups,
 	} {
 		if _, exists := set[key]; !exists {
 			*switches[key] = value

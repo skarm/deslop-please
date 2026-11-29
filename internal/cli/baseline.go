@@ -11,6 +11,7 @@ import (
 	"github.com/skarm/deslop-please/internal/analysis"
 	"github.com/skarm/deslop-please/internal/baseline"
 	"github.com/skarm/deslop-please/internal/report"
+	"github.com/skarm/deslop-please/internal/rules"
 )
 
 const (
@@ -65,23 +66,15 @@ func (s *scope) finishBaseline(ctx context.Context, out io.Writer, mode string, 
 	)
 
 	switch mode {
+	case baselineCheck:
+		return s.checkBaseline(ctx, out, r)
 	case baselineCreate:
 		base, err = baseline.Create(r)
-	case baselineCheck, baselinePrune:
+	case baselinePrune:
 		base, err = baseline.Load(s.baseline)
-		if err != nil {
-			return exitError, err
+		if err == nil {
+			base, err = base.Prune(ctx, r)
 		}
-
-		if mode == baselineCheck {
-			if err := base.Apply(ctx, &r); err != nil {
-				return exitError, err
-			}
-
-			return s.render(ctx, out, r)
-		}
-
-		base, err = base.Prune(ctx, r)
 	}
 
 	if err != nil {
@@ -105,6 +98,27 @@ func (s *scope) finishBaseline(ctx context.Context, out io.Writer, mode string, 
 	}
 
 	return exitOK, nil
+}
+
+func (s *scope) checkBaseline(ctx context.Context, out io.Writer, r analysis.Report) (int, error) {
+	// Invalid group selectors make the policy incomplete. Emit the requested
+	// partial report before a scope mismatch can hide the configuration issue.
+	if slices.ContainsFunc(r.Issues, func(issue analysis.Issue) bool {
+		return issue.Kind == rules.IssueUnmatchedGroupSelector
+	}) {
+		return s.render(ctx, out, r)
+	}
+
+	base, err := baseline.Load(s.baseline)
+	if err != nil {
+		return exitError, err
+	}
+
+	if err := base.Apply(ctx, &r); err != nil {
+		return exitError, err
+	}
+
+	return s.render(ctx, out, r)
 }
 
 func (s *scope) validateBaselineFlags(f *flag.FlagSet, mode string) error {

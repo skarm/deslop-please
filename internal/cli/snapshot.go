@@ -95,6 +95,22 @@ func (s *scope) load(ctx context.Context, cfg config.Config, source string, opti
 		return r, rules.Snapshot{}, err
 	}
 
+	if s.strictGroups && p.Complete {
+		issues, err := groups.UnmatchedSelectors(ctx, cfg.Groups)
+		if err != nil {
+			return r, rules.Snapshot{}, err
+		}
+
+		if len(issues) != 0 {
+			r.Status = analysis.Partial
+			r.Issues = append(r.Issues, issues...)
+
+			if !s.partial {
+				return r, rules.Snapshot{}, fmt.Errorf("analysis is incomplete: %s", issues[0].Message)
+			}
+		}
+	}
+
 	return r, rules.Snapshot{Project: p, Index: semantic, Graphs: graphs, Groups: groups}, nil
 }
 

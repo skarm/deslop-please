@@ -13,6 +13,9 @@ import (
 	"github.com/skarm/deslop-please/internal/index"
 )
 
+// IssueUnmatchedGroupSelector marks a group selector absent from the package graph.
+const IssueUnmatchedGroupSelector = "group-selector"
+
 // matchGroup resolves one semantic import path against validated group
 // selectors. Overlapping selectors in a single group count as one match.
 func matchGroup(importPath string, groups []config.Group) (string, error) {
@@ -52,6 +55,38 @@ func (g *GroupContext) Graph() *graph.Graph {
 	}
 
 	return g.projection
+}
+
+// UnmatchedSelectors reports configured selectors with no member in the package
+// graph, including packages loaded as dependency context.
+func (g *GroupContext) UnmatchedSelectors(ctx context.Context, groups []config.Group) ([]analysis.Issue, error) {
+	if g == nil {
+		return nil, ctx.Err()
+	}
+
+	members := make(map[string][]string, len(groups))
+	for path, id := range g.membership {
+		members[id] = append(members[id], path)
+	}
+
+	var issues []analysis.Issue
+
+	for _, group := range groups {
+		for i, pattern := range group.Patterns {
+			if err := ctx.Err(); err != nil {
+				return nil, err
+			}
+
+			if !slices.ContainsFunc(members[group.ID], pattern.Match) {
+				issues = append(issues, analysis.Issue{
+					Kind:    IssueUnmatchedGroupSelector,
+					Message: fmt.Sprintf("architecture group %q selector %q matches no package in the selected build profile and scope", group.ID, group.Packages[i]),
+				})
+			}
+		}
+	}
+
+	return issues, ctx.Err()
 }
 
 // BuildGroups folds direct package imports into explicit architecture groups.
