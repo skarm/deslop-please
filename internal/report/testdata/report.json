@@ -1,0 +1,111 @@
+{
+  "schemaVersion": 1,
+  "toolVersion": "test",
+  "status": "partial",
+  "coverage": {
+    "profile": "profile",
+    "goVersion": "go1.27.4",
+    "patterns": [
+      "./..."
+    ],
+    "packages": [
+      "example.test/app"
+    ],
+    "capabilities": [
+      "packages"
+    ],
+    "fingerprint": "scope",
+    "configSource": "default"
+  },
+  "rules": [],
+  "findings": [
+    {
+      "ruleId": "tangle",
+      "ruleVersion": "1",
+      "severity": "info",
+      "confidence": "direct",
+      "category": "candidate",
+      "message": "Coupled owners.",
+      "subject": "A",
+      "location": {
+        "path": "weird dir/é.go",
+        "line": 2,
+        "column": 3
+      },
+      "related": [
+        {
+          "path": "same.go",
+          "line": 1,
+          "column": 1
+        }
+      ],
+      "evidence": [
+        {
+          "id": "472a2e321a62a0ca71756fb212ab9a890b2a10135d004e2d3cccb28ac6d330b4",
+          "kind": "cycle-step",
+          "order": 2,
+          "subject": "B",
+          "target": "A",
+          "location": {
+            "path": "same.go",
+            "line": 1,
+            "column": 1
+          },
+          "profile": "profile",
+          "certainty": "direct"
+        },
+        {
+          "id": "1d0724e503563fa7720b1664a1e122effa4ecf1dce3038ed55eca42a0c398a88",
+          "kind": "cycle-step",
+          "order": 1,
+          "subject": "A",
+          "target": "B",
+          "location": {
+            "path": "weird dir/é.go",
+            "line": 2,
+            "column": 3
+          },
+          "profile": "profile",
+          "certainty": "direct"
+        }
+      ],
+      "metrics": {
+        "members": 2,
+        "relationships": 2,
+        "witnessLength": 2
+      },
+      "fingerprint": "52d4a23484670a32f6ae17983f1ff4b7277037fef999d1486fe10a2e3ac9a118",
+      "profiles": [
+        "profile"
+      ]
+    }
+  ],
+  "inventory": [
+    {
+      "ruleId": "long-file",
+      "kind": "navigation",
+      "subject": "weird dir/é.go",
+      "location": {
+        "path": "weird dir/é.go",
+        "line": 2,
+        "column": 3
+      },
+      "values": {
+        "physicalLines": 1000,
+        "physicalLinesThreshold": 800
+      }
+    }
+  ],
+  "reviewHints": [],
+  "issues": [
+    {
+      "kind": "type",
+      "location": {
+        "path": "weird dir/é.go",
+        "line": 2,
+        "column": 3
+      },
+      "message": "Package type information is incomplete."
+    }
+  ]
+}

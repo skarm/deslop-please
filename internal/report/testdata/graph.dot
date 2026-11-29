@@ -1,0 +1,6 @@
+digraph "symbols" {
+  graph [label="complete"];
+  n0 [label="a�\"<raw>"];
+  n1 [label="b\\c"];
+  n0 -> n1 [label="call (direct) ×1"];
+}

@@ -1,0 +1,7 @@
+{
+  "schemaVersion": 1,
+  "groups": [
+    {"id": "ui", "packages": ["example.com/layer/ui/**"]},
+    {"id": "domain", "packages": ["example.com/layer/domain/**"]}
+  ]
+}

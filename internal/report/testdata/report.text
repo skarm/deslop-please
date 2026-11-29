@@ -1,0 +1,8 @@
+Analysis partial · 1 package(s) · go1.27.4
+weird dir/é.go:2:3: type: Package type information is incomplete.
+weird dir/é.go:2:3: info[tangle]: Coupled owners.
+  ├─ A → B · weird dir/é.go:2:3
+  └─ B → A · same.go:1:1
+  … 2 member(s), 2 relationship(s) beyond retained evidence
+weird dir/é.go:2:3: navigation[long-file] physicalLines · ━━━━━━━━━━━━ 1000 / 800
+1 finding(s), 1 inventory record(s), 0 review prompt(s)

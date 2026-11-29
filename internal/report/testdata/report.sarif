@@ -1,0 +1,144 @@
+{
+  "$schema": "https://json.schemastore.org/sarif-2.1.0.json",
+  "runs": [
+    {
+      "columnKind": "unicodeCodePoints",
+      "invocations": [
+        {
+          "executionSuccessful": false,
+          "toolExecutionNotifications": [
+            {
+              "level": "error",
+              "message": {
+                "text": "Package type information is incomplete."
+              },
+              "locations": [
+                {
+                  "physicalLocation": {
+                    "artifactLocation": {
+                      "uri": "weird%20dir/%C3%A9.go"
+                    },
+                    "region": {
+                      "startLine": 2,
+                      "startColumn": 3
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "properties": {
+        "analysisStatus": "partial",
+        "coverage": {
+          "profile": "profile",
+          "goVersion": "go1.27.4",
+          "patterns": [
+            "./..."
+          ],
+          "packages": [
+            "example.test/app"
+          ],
+          "capabilities": [
+            "packages"
+          ],
+          "fingerprint": "scope",
+          "configSource": "default"
+        },
+        "inventoryCount": 1,
+        "rules": []
+      },
+      "results": [
+        {
+          "ruleId": "tangle",
+          "ruleIndex": 0,
+          "level": "note",
+          "message": {
+            "text": "Coupled owners."
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "weird%20dir/%C3%A9.go"
+                },
+                "region": {
+                  "startLine": 2,
+                  "startColumn": 3
+                }
+              }
+            }
+          ],
+          "relatedLocations": [
+            {
+              "id": 1,
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "same.go"
+                },
+                "region": {
+                  "startLine": 1,
+                  "startColumn": 1
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "deslop/v1": "52d4a23484670a32f6ae17983f1ff4b7277037fef999d1486fe10a2e3ac9a118"
+          },
+          "properties": {
+            "category": "candidate",
+            "confidence": "direct",
+            "evidence": [
+              {
+                "id": "1d0724e503563fa7720b1664a1e122effa4ecf1dce3038ed55eca42a0c398a88",
+                "kind": "cycle-step",
+                "order": 1,
+                "subject": "A",
+                "target": "B",
+                "location": {
+                  "path": "weird dir/é.go",
+                  "line": 2,
+                  "column": 3
+                },
+                "profile": "profile",
+                "certainty": "direct"
+              },
+              {
+                "id": "472a2e321a62a0ca71756fb212ab9a890b2a10135d004e2d3cccb28ac6d330b4",
+                "kind": "cycle-step",
+                "order": 2,
+                "subject": "B",
+                "target": "A",
+                "location": {
+                  "path": "same.go",
+                  "line": 1,
+                  "column": 1
+                },
+                "profile": "profile",
+                "certainty": "direct"
+              }
+            ],
+            "subject": "A"
+          }
+        }
+      ],
+      "tool": {
+        "driver": {
+          "name": "deslop",
+          "rules": [
+            {
+              "id": "tangle",
+              "properties": {
+                "ruleVersion": "1"
+              }
+            }
+          ],
+          "version": "test"
+        }
+      }
+    }
+  ],
+  "version": "2.1.0"
+}

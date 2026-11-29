@@ -1,0 +1,189 @@
+name: Deslop release
+
+on:
+  push:
+    tags: ['v[0-9]*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  checks:
+    if: github.event_name != 'push' || !github.event.deleted
+    uses: ./.github/workflows/ci.yml
+
+  build:
+    if: github.event_name != 'push' || !github.event.deleted
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    outputs:
+      version: ${{ steps.build.outputs.version }}
+      go-version: ${{ steps.build.outputs.go-version }}
+      source-sha: ${{ steps.build.outputs.source-sha }}
+      artifact-name: ${{ steps.build.outputs.artifact-name }}
+      archive-prefix: ${{ steps.build.outputs.archive-prefix }}
+    env:
+      VERSION: ${{ github.event_name == 'push' && github.ref_name || format('v0.0.0-dev.{0}.{1}', github.run_id, github.run_attempt) }}
+      GOTOOLCHAIN: local
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          check-latest: false
+      - name: Download and verify Go modules
+        run: |
+          go mod download
+          go mod verify
+      - name: Build and package six binaries
+        id: build
+        run: |
+          # Use an asset-safe separator for SemVer build metadata.
+          prefix="deslop-${VERSION/+/_}"
+          go_version=$(go env GOVERSION)
+          bash scripts/build-release.sh "$VERSION" "$RUNNER_TEMP/binaries"
+          git diff --exit-code -- go.mod go.sum
+          bash .github/scripts/package-release.sh "$prefix" "$RUNNER_TEMP/binaries" release-assets
+          {
+            echo "version=$VERSION"
+            echo "go-version=${go_version#go}"
+            echo "source-sha=$(git rev-parse HEAD)"
+            echo "artifact-name=release-assets-$GITHUB_RUN_ATTEMPT"
+            echo "archive-prefix=$prefix"
+          } >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ steps.build.outputs.artifact-name }}
+          path: release-assets
+          if-no-files-found: error
+          retention-days: 14
+
+  smoke:
+    name: Validate the archive on ${{ matrix.target }}
+    needs: build
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: linux-amd64
+            runner: ubuntu-24.04
+          - target: darwin-arm64
+            runner: macos-15
+          - target: windows-amd64
+            runner: windows-2025
+    env:
+      VERSION: ${{ needs.build.outputs.version }}
+      GO_VERSION: ${{ needs.build.outputs.go-version }}
+      ARCHIVE_PREFIX: ${{ needs.build.outputs.archive-prefix }}
+      TARGET: ${{ matrix.target }}
+      GOTOOLCHAIN: local
+    steps:
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ${{ needs.build.outputs.artifact-name }}
+          path: release-assets
+      - name: Check the packaged version and scan a Go module offline
+        run: |
+          archive="$ARCHIVE_PREFIX-$TARGET"
+          binary=deslop
+          if [[ "$TARGET" == windows-* ]]; then
+            archive="$archive.zip"
+            binary=deslop.exe
+          else
+            archive="$archive.tar.gz"
+          fi
+          checksum=(sha256sum)
+          if ! command -v sha256sum >/dev/null; then
+            checksum=(shasum -a 256)
+          fi
+          (cd release-assets && awk -v file="$archive" '$2 == file' SHA256SUMS | "${checksum[@]}" -c -)
+          mkdir candidate
+          if [[ "$TARGET" == windows-* ]]; then
+            DESLOP_ARCHIVE="release-assets/$archive" powershell.exe -NoProfile -NonInteractive -Command \
+              "\$ErrorActionPreference = 'Stop'; Expand-Archive -LiteralPath \$env:DESLOP_ARCHIVE -DestinationPath candidate"
+          else
+            tar -xzf "release-assets/$archive" -C candidate
+          fi
+          shopt -s dotglob
+          files=(candidate/*)
+          [[ ${#files[@]} -eq 1 && ${files[0]} == "candidate/$binary" ]]
+          test "$(./candidate/"$binary" version)" = "deslop $VERSION (go$GO_VERSION)"
+          mkdir fixture
+          printf 'module example.com/release-smoke\n\ngo %s\n' "$GO_VERSION" > fixture/go.mod
+          printf 'package smoke\n\nconst Answer = 42\n' > fixture/smoke.go
+          ./candidate/"$binary" scan --root fixture --offline --fail-on=warning
+
+  publish:
+    needs: [checks, build, smoke]
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      VERSION: ${{ needs.build.outputs.version }}
+      ARCHIVE_PREFIX: ${{ needs.build.outputs.archive-prefix }}
+      BUILD_SHA: ${{ needs.build.outputs.source-sha }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ${{ needs.build.outputs.artifact-name }}
+          path: release-assets
+      - name: Publish verified release archives
+        working-directory: release-assets
+        run: |
+          archives=("$ARCHIVE_PREFIX-"{{linux,darwin}-{amd64,arm64}.tar.gz,windows-{amd64,arm64}.zip})
+          diff -u <(printf '%s\n' "${archives[@]}" | sort) <(cut -c 67- SHA256SUMS | sort)
+          sha256sum --check --strict SHA256SUMS
+
+          verify_tag() {
+            local actual
+            actual=$(gh api "repos/$GH_REPO/commits/refs/tags/$VERSION" --jq '.sha')
+            if [[ "$actual" != "$BUILD_SHA" ]]; then
+              echo 'Release tag no longer points to the checked-out commit' >&2
+              return 1
+            fi
+          }
+          verify_tag
+
+          prerelease=false
+          [[ "${VERSION%%+*}" != *-* ]] || prerelease=true
+          if ! release=$(gh release view "$VERSION" --json databaseId,isDraft); then
+            gh release create "$VERSION" --verify-tag --draft --prerelease="$prerelease" --generate-notes --title "$VERSION"
+            release=$(gh release view "$VERSION" --json databaseId,isDraft)
+          fi
+          draft=$(jq -r .isDraft <<< "$release")
+          assets=("${archives[@]}" SHA256SUMS)
+          if [[ "$draft" == true ]]; then
+            gh release upload "$VERSION" "${assets[@]}" --clobber
+          fi
+
+          release_id=$(jq -r .databaseId <<< "$release")
+          uploaded=$(gh api --paginate "repos/$GH_REPO/releases/$release_id/assets" |
+            jq -r '.[] | select(.state == "uploaded" and .digest != null) |
+              select(.name as $name | $ARGS.positional | index($name)) |
+              "\(.digest | ltrimstr("sha256:"))  \(.name)"' --args "${assets[@]}" | sort)
+          diff -u <({ cat SHA256SUMS; sha256sum SHA256SUMS; } | sort) <(printf '%s\n' "$uploaded")
+          if [[ "$draft" == true ]]; then
+            verify_tag
+            gh release edit "$VERSION" --draft=false --prerelease="$prerelease"
+          fi

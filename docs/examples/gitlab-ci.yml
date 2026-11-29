@@ -1,0 +1,17 @@
+default:
+  image: golang:1.27.4
+variables:
+  GOTOOLCHAIN: local
+
+architecture:
+  stage: test
+  script:
+    - ': "${DESLOP_VERSION:?Set the DESLOP_VERSION CI/CD variable to a published deslop version}"'
+    - deslop_bin=$(mktemp -d)
+    - GOBIN="$deslop_bin" go install github.com/skarm/deslop-please/cmd/deslop@"$DESLOP_VERSION"
+    - go mod download
+    - '"$deslop_bin/deslop" baseline check --offline --baseline .deslop-baseline.json --fail-on=warning --format=json --output=deslop.json'
+  artifacts:
+    when: always
+    paths:
+      - deslop.json

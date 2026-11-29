@@ -1,0 +1,89 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="864" height="242" viewBox="0 0 864 242" role="img" aria-labelledby="title desc">
+  <title id="title">Queue representation before and after</title>
+  <desc id="desc">Before, worker.Discard writes Queue.Head directly. After, it calls Queue.Pop, which checks the bounds and advances the private head.</desc>
+  <style>
+    .panel { fill: #f6f8fb; stroke: #cbd5e1; }
+    .boundary { fill: #eef3f8; stroke: #b3c1cf; stroke-dasharray: 4 4; }
+    .node { fill: #fff; stroke: #a9b8c7; }
+    .private { fill: #f9fafc; stroke: #a9b8c7; stroke-dasharray: 4 3; }
+    .bad-surface { fill: #fff0eb; stroke: #d3a197; }
+    .good-surface { fill: #e7f6ee; stroke: #95bfa8; }
+    .ink { fill: #172a3b; }
+    .muted { fill: #42566a; }
+    .bad-text { fill: #8a3127; }
+    .good-text { fill: #216247; }
+    .edge { stroke: #526779; }
+    .bad-edge { stroke: #a13e32; }
+    .good-edge { stroke: #2d7856; }
+    .edge-tip { fill: #526779; }
+    .bad-tip { fill: #a13e32; }
+    .good-tip { fill: #2d7856; }
+    @media (prefers-color-scheme: dark) {
+      .panel { fill: #171f28; stroke: #3c4b5b; }
+      .boundary { fill: #1d2936; stroke: #586d82; }
+      .node { fill: #233140; stroke: #62768a; }
+      .private { fill: #1d2936; stroke: #62768a; }
+      .bad-surface { fill: #3d2728; stroke: #a8655b; }
+      .good-surface { fill: #19372d; stroke: #56896f; }
+      .ink { fill: #eaf1f8; }
+      .muted { fill: #b4c3d1; }
+      .bad-text { fill: #ffb1a4; }
+      .good-text { fill: #a6ddbc; }
+      .edge { stroke: #a0b1c2; }
+      .bad-edge { stroke: #ed907f; }
+      .good-edge { stroke: #83c9a2; }
+      .edge-tip { fill: #a0b1c2; }
+      .bad-tip { fill: #ed907f; }
+      .good-tip { fill: #83c9a2; }
+    }
+  </style>
+  <defs>
+    <marker id="edge" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto" markerUnits="userSpaceOnUse">
+      <path d="M0 0L8 4L0 8Z" class="edge-tip"/>
+    </marker>
+    <marker id="bad" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto" markerUnits="userSpaceOnUse">
+      <path d="M0 0L8 4L0 8Z" class="bad-tip"/>
+    </marker>
+    <marker id="good" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto" markerUnits="userSpaceOnUse">
+      <path d="M0 0L8 4L0 8Z" class="good-tip"/>
+    </marker>
+  </defs>
+  <g font-family="system-ui, sans-serif">
+    <g transform="translate(1, 0)">
+      <rect x="0" y="1" width="420" height="240" rx="13" class="panel"/>
+      <rect x="16" y="13" width="67" height="26" rx="13" class="bad-surface"/>
+      <text x="49.5" y="31" class="bad-text" font-size="15" text-anchor="middle" font-weight="650">Before</text>
+      <text x="403" y="31" class="muted" font-size="14" text-anchor="end">Worker changes the queue position</text>
+      <rect x="233" y="55" width="171" height="171" rx="10" class="boundary"/>
+      <text x="244" y="76" class="muted" font-size="13" font-weight="650">queue package</text>
+      <path d="M318 126 V173" class="edge" fill="none" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#edge)"/>
+      <path d="M170 118 C194 132 207 190 243 191" class="bad-edge" fill="none" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#bad)"/>
+      <text x="215" y="142" class="bad-text" font-size="13" text-anchor="middle">writes</text>
+      <rect x="19" y="92" width="151" height="34" rx="7" class="node"/>
+      <text x="94.5" y="114.0" class="ink" font-size="15" text-anchor="middle" font-weight="650" font-family="ui-monospace, SFMono-Regular, Consolas, monospace">worker.Discard</text>
+      <rect x="245" y="92" width="145" height="34" rx="7" class="node"/>
+      <text x="317.5" y="114.0" class="ink" font-size="15" text-anchor="middle" font-weight="650" font-family="ui-monospace, SFMono-Regular, Consolas, monospace">Queue.Pop</text>
+      <rect x="245" y="175" width="145" height="34" rx="7" class="bad-surface"/>
+      <text x="317.5" y="197.0" class="bad-text" font-size="15" text-anchor="middle" font-weight="650" font-family="ui-monospace, SFMono-Regular, Consolas, monospace">Queue.Head</text>
+    </g>
+    <g transform="translate(443, 0)">
+      <rect x="0" y="1" width="420" height="240" rx="13" class="panel"/>
+      <rect x="16" y="13" width="67" height="26" rx="13" class="good-surface"/>
+      <text x="49.5" y="31" class="good-text" font-size="15" text-anchor="middle" font-weight="650">After</text>
+      <text x="403" y="31" class="muted" font-size="14" text-anchor="end">Queue checks bounds and advances</text>
+      <rect x="233" y="55" width="171" height="171" rx="10" class="boundary"/>
+      <text x="244" y="76" class="muted" font-size="13" font-weight="650">queue package</text>
+      <path d="M318 126 V173" class="good-edge" fill="none" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#good)"/>
+      <path d="M170 109 H243" class="good-edge" fill="none" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#good)"/>
+      <text x="206" y="102" class="good-text" font-size="13" text-anchor="middle">calls</text>
+      <rect x="19" y="92" width="151" height="34" rx="7" class="node"/>
+      <text x="94.5" y="114.0" class="ink" font-size="15" text-anchor="middle" font-weight="650" font-family="ui-monospace, SFMono-Regular, Consolas, monospace">worker.Discard</text>
+      <rect x="245" y="92" width="145" height="34" rx="7" class="good-surface"/>
+      <text x="317.5" y="114.0" class="good-text" font-size="15" text-anchor="middle" font-weight="650" font-family="ui-monospace, SFMono-Regular, Consolas, monospace">Queue.Pop</text>
+      <rect x="245" y="175" width="145" height="34" rx="7" class="private"/>
+      <text x="317.5" y="197.0" class="ink" font-size="15" text-anchor="middle" font-weight="650" font-family="ui-monospace, SFMono-Regular, Consolas, monospace">Queue.head</text>
+      <text x="329" y="154" class="good-text" font-size="12">advances</text>
+      <text x="317.5" y="222" class="muted" font-size="12" text-anchor="middle">private field</text>
+    </g>
+  </g>
+</svg>
