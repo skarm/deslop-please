@@ -15,6 +15,8 @@ import (
 	"strconv"
 	"strings"
 
+	"golang.org/x/mod/module"
+
 	"github.com/skarm/deslop-please/internal/inputfile"
 )
 
@@ -27,12 +29,50 @@ type packageMetadata struct {
 	Module             *struct{ Main bool }
 	Error              *struct{ Err string }
 	GoFiles            []string
+	CgoFiles           []string
 	TestGoFiles        []string
 	XTestGoFiles       []string
 	TestEmbedPatterns  []string
 	TestEmbedFiles     []string
 	XTestEmbedPatterns []string
 	XTestEmbedFiles    []string
+}
+
+func (s *scope) collectCGOSkippedPackages(ctx context.Context, tool *goTool, p *Project) error {
+	const fields = "-json=ImportPath,Module,Error,GoFiles,CgoFiles"
+	// This separate query checks file eligibility only. Without -compiled or
+	// -export, go list -find does not build the packages or invoke cgo.
+	metadataTool := *tool
+	metadataTool.env = append(slices.Clone(tool.env), "CGO_ENABLED=1")
+
+	metadata, err := metadataTool.listMetadata(ctx, s.root, p.Profile, s.patterns, "-find", fields)
+	if ctx.Err() != nil {
+		return ctx.Err()
+	}
+
+	if err != nil {
+		return err
+	}
+
+	analyzed := make(map[string]struct{})
+	for pkg := range p.TargetProductionPackages() {
+		analyzed[pkg.ImportPath] = struct{}{}
+	}
+
+	for _, pkg := range metadata {
+		if pkg.Module == nil || !pkg.Module.Main || pkg.Error != nil || len(pkg.GoFiles)+len(pkg.CgoFiles) == 0 {
+			continue
+		}
+
+		if _, present := analyzed[pkg.ImportPath]; !present && module.CheckImportPath(pkg.ImportPath) == nil {
+			p.CGOSkippedPackages = append(p.CGOSkippedPackages, pkg.ImportPath)
+		}
+	}
+
+	slices.Sort(p.CGOSkippedPackages)
+	p.CGOSkippedPackages = slices.Compact(p.CGOSkippedPackages)
+
+	return ctx.Err()
 }
 
 func (s *scope) collectRequestedMetadata(ctx context.Context, tool *goTool, p *Project, source *sourceParser) error {

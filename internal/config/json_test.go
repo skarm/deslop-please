@@ -15,9 +15,17 @@ func TestBoundaryAllowSurvivesJSONRoundTrip(t *testing.T) {
 	t.Parallel()
 
 	const document = `{"schemaVersion":1,"boundaries":[{"from":"implicit","deny":["storage"]},{"from":"empty","allow":[]},{"from":"allow","allow":["storage"]}]}`
+	want := []config.Boundary{
+		{From: "implicit", Deny: []string{"storage"}},
+		{From: "empty", Allow: []string{}},
+		{From: "allow", Allow: []string{"storage"}},
+	}
 	var original config.Config
 	if err := config.Decode([]byte(document), &original); err != nil {
 		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(original.Boundaries, want) {
+		t.Fatalf("initial decode changed the boundary policy: got %#v, want %#v", original.Boundaries, want)
 	}
 	for _, test := range []struct {
 		name    string
@@ -37,8 +45,8 @@ func TestBoundaryAllowSurvivesJSONRoundTrip(t *testing.T) {
 			if err := config.Decode(data, &decoded); err != nil {
 				t.Fatal(err)
 			}
-			if !reflect.DeepEqual(decoded.Boundaries, original.Boundaries) {
-				t.Fatalf("boundary policy changed after round trip: %s", data)
+			if !reflect.DeepEqual(decoded.Boundaries, want) {
+				t.Fatalf("boundary policy changed after round trip: got %#v, want %#v; encoded %s", decoded.Boundaries, want, data)
 			}
 		})
 	}

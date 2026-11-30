@@ -69,7 +69,6 @@ func (w *countingReportWriter) Write(data []byte) (int, error) {
 }
 
 func TestStableFormats(t *testing.T) {
-	t.Parallel()
 	r := analysis.NewReport("test")
 	r.Status = analysis.Partial
 	r.Coverage = analysis.Coverage{GoVersion: "go1.27.4", Profile: "profile", Packages: []string{"example.test/app"}, Patterns: []string{"./..."}, Capabilities: []string{"packages"}, Fingerprint: "scope", ConfigSource: "default"}
@@ -88,29 +87,31 @@ func TestStableFormats(t *testing.T) {
 	if err := r.Normalize(); err != nil {
 		t.Fatal(err)
 	}
-	for _, format := range []string{"text", "json", "sarif"} {
-		extension := format
-		var out bytes.Buffer
-		if err := report.Write(&out, format, r); err != nil {
-			t.Fatal(err)
-		}
-		if format == "sarif" {
-			if !json.Valid(out.Bytes()) || !strings.Contains(out.String(), "weird%20dir/%C3%A9.go") ||
-				!strings.Contains(out.String(), `"executionSuccessful": false`) {
-				t.Errorf("SARIF missing structured URI or completeness")
+	for _, tc := range []struct{ format, fixture string }{
+		{report.FormatText, "report.txt"}, {report.FormatJSON, "report.json"}, {report.FormatSARIF, "report.sarif"},
+	} {
+		t.Run(tc.format, func(t *testing.T) {
+			var out bytes.Buffer
+			if err := report.Write(&out, tc.format, r); err != nil {
+				t.Fatalf("write %s: %v", tc.format, err)
 			}
-			checkSARIFCycleEvidence(t, out.Bytes(), r.Findings[0].Evidence)
-		}
-		if format == "text" {
-			extension = "txt"
-			lines := strings.Split(out.String(), "\n")
-			a := slices.IndexFunc(lines, func(s string) bool { return strings.Contains(s, "A → B") })
-			b := slices.IndexFunc(lines, func(s string) bool { return strings.Contains(s, "B → A") })
-			if a < 0 || b <= a || !strings.Contains(out.String(), "1000 / 800") {
-				t.Errorf("picture lost its order or threshold")
+			switch tc.format {
+			case report.FormatSARIF:
+				if !json.Valid(out.Bytes()) || !strings.Contains(out.String(), "weird%20dir/%C3%A9.go") ||
+					!strings.Contains(out.String(), `"executionSuccessful": false`) {
+					t.Errorf("SARIF missing structured URI or completeness")
+				}
+				checkSARIFCycleEvidence(t, out.Bytes(), r.Findings[0].Evidence)
+			case report.FormatText:
+				lines := strings.Split(out.String(), "\n")
+				a := slices.IndexFunc(lines, func(s string) bool { return strings.Contains(s, "A → B") })
+				b := slices.IndexFunc(lines, func(s string) bool { return strings.Contains(s, "B → A") })
+				if a < 0 || b <= a || !strings.Contains(out.String(), "1000 / 800") {
+					t.Errorf("picture lost its order or threshold")
+				}
 			}
-		}
-		golden(t, "report."+extension, out.Bytes())
+			golden(t, tc.fixture, out.Bytes())
+		})
 	}
 }
 
@@ -231,7 +232,14 @@ func golden(t *testing.T, name string, data []byte) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !bytes.Equal(data, want) {
-		t.Errorf("output differs from %s\n%s", path, data)
+	if bytes.Equal(data, want) {
+		return
 	}
+	actualLines, expectedLines := bytes.SplitAfter(data, []byte("\n")), bytes.SplitAfter(want, []byte("\n"))
+	for i := range min(len(actualLines), len(expectedLines)) {
+		if !bytes.Equal(actualLines[i], expectedLines[i]) {
+			t.Fatalf("%s first differs at line %d\n got: %q\nwant: %q", path, i+1, actualLines[i], expectedLines[i])
+		}
+	}
+	t.Fatalf("%s differs in length: got %d bytes, want %d", path, len(data), len(want))
 }

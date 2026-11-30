@@ -48,6 +48,9 @@ type Options struct {
 	Vendor        bool
 	LayoutContext bool
 
+	// ReportSkippedPackages requests metadata about packages outside the cgo-disabled profile.
+	ReportSkippedPackages bool
+
 	// includedProduction contains previously selected production packages that
 	// must remain targets when broadening to the admitted modules.
 	includedProduction []productionTarget
@@ -85,6 +88,8 @@ type Project struct {
 	// A nil value means the layout inventory is unavailable.
 	LayoutFiles []File `json:"-"`
 	LayoutError error  `json:"-"`
+	// CGOSkippedPackages lists production packages eligible only with cgo enabled.
+	CGOSkippedPackages []string `json:"cgoSkippedPackages,omitempty"`
 
 	modules              []moduleScope
 	unresolvedTestEmbeds bool
@@ -222,10 +227,12 @@ const (
 	typeErrorMessage   = "Go type error"
 )
 
+var errNoLocalPackages = errors.New("no local packages matched")
+
 // Load prepares packages for analysis in a single build profile. Package
 // errors yield an incomplete project with safe issue summaries. Invalid scope,
-// a failed tool invocation, cancellation, and an empty local target set
-// return an error.
+// a failed tool invocation, and cancellation return an error. When coverage
+// reporting identifies cgo skips, an empty target set can yield a partial report.
 func Load(ctx context.Context, options Options) (*Project, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
@@ -298,8 +305,28 @@ func Load(ctx context.Context, options Options) (*Project, error) {
 	}
 
 	result := &Project{Root: s.root, Profile: profile, Patterns: patterns, Packages: []Package{}, Issues: []Issue{}, modules: s.modules}
-	if err := result.collect(ctx, s, loaded, &source, tool.goroot); err != nil {
-		return nil, err
+
+	collectErr := result.collect(ctx, s, loaded, &source, tool.goroot)
+	if collectErr != nil && (!options.ReportSkippedPackages || !errors.Is(collectErr, errNoLocalPackages)) {
+		return nil, collectErr
+	}
+
+	if options.ReportSkippedPackages {
+		if err := s.collectCGOSkippedPackages(ctx, tool, result); err != nil {
+			return nil, err
+		}
+	}
+
+	if collectErr != nil {
+		if len(result.CGOSkippedPackages) == 0 {
+			return nil, collectErr
+		}
+
+		if len(result.Issues) == 0 {
+			result.Issues = append(result.Issues, Issue{Kind: issueLoad, Message: "no local packages matched the build profile with cgo disabled"})
+		}
+
+		return result, nil
 	}
 
 	if err := s.collectRequestedMetadata(ctx, tool, result, &source); err != nil {
@@ -709,18 +736,6 @@ func (p *Project) collect(ctx context.Context, s *scope, roots []*packages.Packa
 		}
 	}
 
-	if matches == 0 {
-		// Preserve a safe explanation even when an erroneous package lacks
-		// enough metadata to be treated as a local target.
-		slices.SortFunc(p.Issues, compareIssue)
-
-		if len(p.Issues) != 0 {
-			return fmt.Errorf("no local packages matched: %s", p.Issues[0].Message)
-		}
-
-		return errors.New("no local packages matched the requested patterns in this build profile")
-	}
-
 	if illTyped && len(p.Issues) == 0 {
 		p.Issues = append(p.Issues, Issue{Kind: issueType, Message: "Go type information is incomplete"})
 	}
@@ -728,6 +743,16 @@ func (p *Project) collect(ctx context.Context, s *scope, roots []*packages.Packa
 	slices.SortFunc(p.Packages, func(a, b Package) int { return strings.Compare(a.ID, b.ID) })
 	slices.SortFunc(p.Issues, compareIssue)
 	p.Issues = slices.Compact(p.Issues)
+
+	if matches == 0 {
+		// Preserve a safe explanation even when an erroneous package lacks
+		// enough metadata to be treated as a local target.
+		if len(p.Issues) != 0 {
+			return fmt.Errorf("%w: %s", errNoLocalPackages, p.Issues[0].Message)
+		}
+
+		return fmt.Errorf("%w the requested patterns in this build profile", errNoLocalPackages)
+	}
 
 	return nil
 }

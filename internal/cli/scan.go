@@ -66,6 +66,7 @@ func (s *scope) withAnalysis(ctx context.Context, f *flag.FlagSet, finish func(c
 func (s *scope) analyze(ctx context.Context, cfg config.Config, source string, selected []rules.Selection) (analysis.Report, error) {
 	options := s.projectOptions()
 	options.LayoutContext = slices.ContainsFunc(selected, rules.Selection.NeedsUpstreamLayoutContext)
+	options.ReportSkippedPackages = true
 
 	r, snapshot, err := s.load(ctx, cfg, source, options, index.BuildRuleGraphs)
 	if err != nil {

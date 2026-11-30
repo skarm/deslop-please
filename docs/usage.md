@@ -19,6 +19,8 @@ Rule selection and rule worker flags apply to `scan` and each `baseline` subcomm
 
 Each run uses one build profile. Use `--goos` and `--goarch` for the target, `--tags` for build constraints, `--tests` to include test variants, and `--vendor` to load vendored dependencies. Run each target profile separately. Architecture metrics cover production code by default. Generated declarations can help resolve references. Dependencies may supply type and import context outside the diagnostic scope. The loader runs with `CGO_ENABLED=0`.
 
+Scan and baseline check reports list local production packages that the requested patterns select only with cgo enabled. Each entry in `coverage.skippedPackages` contains the package import path and the reason it was skipped. SARIF records the same list in `runs[].properties.coverage`. The scan can be complete for the effective profile when other packages were analyzed. When the scope has no active local packages, use `--partial` to see the omissions and expect exit code 2.
+
 Offline mode uses locally available dependencies by default. Prepare the Go module cache with `go mod download` in a trusted environment, or use `--vendor` for an existing vendor tree. With vendor mode off, `--offline=false` permits dependency requests through the public Go module proxy and checksum database. [Trust model](security.md)
 
 ## Project configuration

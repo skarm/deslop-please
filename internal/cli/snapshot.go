@@ -66,6 +66,12 @@ func (s *scope) load(ctx context.Context, cfg config.Config, source string, opti
 		r.Coverage.Packages = append(r.Coverage.Packages, pkg.ID)
 	}
 
+	for _, path := range p.CGOSkippedPackages {
+		r.Coverage.SkippedPackages = append(r.Coverage.SkippedPackages, analysis.SkippedPackage{
+			Package: path, Reason: "cgo is disabled (CGO_ENABLED=0)",
+		})
+	}
+
 	r.Issues = appendProjectIssues(r.Issues, p.Issues)
 	if !p.Complete {
 		r.Status = analysis.Partial

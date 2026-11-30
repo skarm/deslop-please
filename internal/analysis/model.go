@@ -271,17 +271,24 @@ type BuildProfile struct {
 	CGO       bool     `json:"cgo"`
 }
 
+// SkippedPackage records a package omitted by the effective build profile.
+type SkippedPackage struct {
+	Package string `json:"package"`
+	Reason  string `json:"reason"`
+}
+
 // Coverage describes the scope of the analysis and the capabilities available to rules.
 type Coverage struct {
-	Build        *BuildProfile `json:"build,omitempty"`
-	Profile      string        `json:"profile"`
-	GoVersion    string        `json:"goVersion"`
-	Patterns     []string      `json:"patterns"`
-	Packages     []string      `json:"packages"`
-	Capabilities []string      `json:"capabilities"`
-	Fingerprint  string        `json:"fingerprint"`
-	LegacyScope  string        `json:"-"`
-	ConfigSource string        `json:"configSource"`
+	Build           *BuildProfile    `json:"build,omitempty"`
+	Profile         string           `json:"profile"`
+	GoVersion       string           `json:"goVersion"`
+	Patterns        []string         `json:"patterns"`
+	Packages        []string         `json:"packages"`
+	SkippedPackages []SkippedPackage `json:"skippedPackages,omitempty"`
+	Capabilities    []string         `json:"capabilities"`
+	Fingerprint     string           `json:"fingerprint"`
+	LegacyScope     string           `json:"-"`
+	ConfigSource    string           `json:"configSource"`
 }
 
 // Capability names used to record which inputs were available to rules.

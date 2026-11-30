@@ -1,7 +1,9 @@
 package cli_test
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"io"
 	"math"
@@ -10,6 +12,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/skarm/deslop-please/internal/analysis"
 	"github.com/skarm/deslop-please/internal/cli"
 	"github.com/skarm/deslop-please/internal/report"
 )
@@ -133,4 +136,68 @@ func TestAtomicOutputCleansUpWhenReplacementFails(t *testing.T) {
 	if err != nil || len(entries) != 1 || entries[0].Name() != "existing-directory" || !entries[0].IsDir() {
 		t.Errorf("replacement failure left unexpected output entries: %v, %v", entries, err)
 	}
+}
+
+func TestOutputDoesNotReplaceEmbeddedInput(t *testing.T) {
+	t.Parallel()
+	root := t.TempDir()
+	const original = "original input\n"
+	for name, contents := range map[string]string{
+		"go.mod":        "module example.test/embedded\n\ngo 1.27.4\n",
+		"source.go":     "package embedded\nimport _ \"embed\"\n//go:embed payload.txt\nvar Payload string\n",
+		"payload.txt":   original,
+		"previous.json": "previous",
+	} {
+		if err := os.WriteFile(filepath.Join(root, name), []byte(contents), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	input := filepath.Join(root, "payload.txt")
+	check := func(t *testing.T, output string, want int, args ...string) {
+		t.Helper()
+		var stdout, stderr bytes.Buffer
+		args = append(args, "--root="+root, "--output="+output)
+		if code := cli.Run(t.Context(), args, &stdout, &stderr); code != want ||
+			want == 2 && !strings.Contains(stderr.String(), "cannot replace a Go compilation input") {
+			t.Fatalf("%v: exit %d, want %d. %s", args, code, want, stderr.String())
+		}
+		if data, err := os.ReadFile(input); err != nil || string(data) != original {
+			t.Fatalf("embedded input changed: %q, %v", data, err)
+		}
+	}
+	reportPath := filepath.Join(root, "previous.json")
+	check(t, reportPath, 0, "scan", "--fail-on=none", "--format=json")
+	data, err := os.ReadFile(reportPath)
+	if err != nil {
+		t.Fatalf("read replacement report: %v", err)
+	}
+	var got analysis.Report
+	if err := json.Unmarshal(data, &got); err != nil {
+		t.Fatalf("expected a JSON report at the replacement destination: %q, %v", data, err)
+	}
+	if got.Status != analysis.Complete || len(got.Coverage.Packages) != 1 || got.Coverage.Packages[0] != "example.test/embedded" {
+		t.Fatalf("unexpected replacement report: status=%q packages=%v", got.Status, got.Coverage.Packages)
+	}
+	check(t, input, 2, "scan")
+	check(t, input, 2, "graph")
+	check(t, input, 2, "graph", "--kind=calls")
+	check(t, input, 2, "baseline", "create")
+	t.Run("rejects_hard_link_to_input", func(t *testing.T) {
+		t.Parallel()
+		alias := filepath.Join(root, "alias.json")
+		if err := os.Link(input, alias); err != nil {
+			if errors.Is(err, errors.ErrUnsupported) {
+				t.Skipf("fixture filesystem does not support hard links: %v", err)
+			}
+			t.Fatalf("create hard link to input: %v", err)
+		}
+		want, err := os.Stat(input)
+		if err != nil {
+			t.Fatalf("stat embedded input: %v", err)
+		}
+		check(t, alias, 2, "scan")
+		if got, err := os.Stat(alias); err != nil || !os.SameFile(got, want) {
+			t.Fatalf("failed scan replaced its output hard link: %v, %v", got, err)
+		}
+	})
 }

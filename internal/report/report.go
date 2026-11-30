@@ -132,6 +132,10 @@ func writeTextCoverage(printf func(string, ...any), coverage analysis.Coverage, 
 		printf("  Config: %s\n", SafeText(coverage.ConfigSource))
 	}
 
+	for _, pkg := range coverage.SkippedPackages {
+		printf("  Skipped package %s: %s\n", SafeText(pkg.Package), SafeText(pkg.Reason))
+	}
+
 	var ran, skipped, failed int
 
 	for _, rule := range rules {

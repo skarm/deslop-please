@@ -336,48 +336,6 @@ func (w cancelOnWrite) Write(p []byte) (int, error) {
 	return len(p), nil
 }
 
-func TestOutputDoesNotReplaceEmbeddedInput(t *testing.T) {
-	t.Parallel()
-	root := t.TempDir()
-	const original = "original input\n"
-	for name, contents := range map[string]string{
-		"go.mod":        "module example.test/embedded\n\ngo 1.27.4\n",
-		"source.go":     "package embedded\nimport _ \"embed\"\n//go:embed payload.txt\nvar Payload string\n",
-		"payload.txt":   original,
-		"previous.json": "previous",
-	} {
-		if err := os.WriteFile(filepath.Join(root, name), []byte(contents), 0o600); err != nil {
-			t.Fatal(err)
-		}
-	}
-	input := filepath.Join(root, "payload.txt")
-	check := func(t *testing.T, output string, want int, args ...string) {
-		t.Helper()
-		var stdout, stderr bytes.Buffer
-		args = append(args, "--root="+root, "--output="+output)
-		if code := cli.Run(t.Context(), args, &stdout, &stderr); code != want ||
-			want == 2 && !strings.Contains(stderr.String(), "cannot replace a Go compilation input") {
-			t.Fatalf("%v: exit %d, want %d. %s", args, code, want, stderr.String())
-		}
-		if data, err := os.ReadFile(input); err != nil || string(data) != original {
-			t.Fatalf("embedded input changed: %q, %v", data, err)
-		}
-	}
-	check(t, filepath.Join(root, "previous.json"), 0, "scan", "--fail-on=none")
-	check(t, input, 2, "scan")
-	check(t, input, 2, "graph")
-	check(t, input, 2, "graph", "--kind=calls")
-	check(t, input, 2, "baseline", "create")
-	t.Run("output alias", func(t *testing.T) {
-		t.Parallel()
-		alias := filepath.Join(root, "alias.json")
-		if err := os.Link(input, alias); err != nil {
-			t.Skipf("cannot create fixture hardlink: %v", err)
-		}
-		check(t, alias, 2, "scan")
-	})
-}
-
 func TestImpactDirectionAndLimits(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()

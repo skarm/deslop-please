@@ -5,8 +5,23 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"slices"
 	"testing"
 )
+
+func TestCountPreservesTheInput(t *testing.T) {
+	t.Parallel()
+	if got := Count(nil); got != 0 {
+		t.Errorf("Count(nil) = %d, want 0", got)
+	}
+	input := []int{9, 2, 9, 4, 2}
+	if got := Count(input); got != 3 {
+		t.Errorf("Count(%v) = %d, want 3 distinct entries", input, got)
+	}
+	if want := []int{9, 2, 9, 4, 2}; !slices.Equal(input, want) {
+		t.Errorf("Count changed the caller's input to %v, want %v", input, want)
+	}
+}
 
 func TestRemoveContract(t *testing.T) {
 	t.Parallel()
@@ -18,28 +33,43 @@ func TestRemoveContract(t *testing.T) {
 		{"strict missing", RemoveStrict, fs.ErrNotExist},
 		{"idempotent missing", Remove, nil},
 	} {
-		got := test.fn(t.Context(), func() error { return fmt.Errorf("remove item: %w", fs.ErrNotExist) })
-		if !errors.Is(got, test.want) {
-			t.Errorf("%s: got %v, want %v", test.name, got, test.want)
-		}
-		got = test.fn(t.Context(), func() error { return fmt.Errorf("remove item: %w", fs.ErrPermission) })
-		if !errors.Is(got, fs.ErrPermission) {
-			t.Errorf("%s dropped permission failure: %v", test.name, got)
-		}
-		ctx, cancel := context.WithCancel(context.Background())
-		cancel()
-		got = test.fn(ctx, func() error { t.Fatal("attempted removal after cancellation"); return nil })
-		if !errors.Is(got, context.Canceled) {
-			t.Errorf("%s lost cancellation: %v", test.name, got)
-		}
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+			got := test.fn(t.Context(), func() error { return fmt.Errorf("remove item: %w", fs.ErrNotExist) })
+			if !errors.Is(got, test.want) {
+				t.Errorf("missing item: got %v, want %v", got, test.want)
+			}
+			got = test.fn(t.Context(), func() error { return fmt.Errorf("remove item: %w", fs.ErrPermission) })
+			if !errors.Is(got, fs.ErrPermission) {
+				t.Errorf("permission failure: got %v, want ErrPermission", got)
+			}
+			ctx, cancel := context.WithCancel(t.Context())
+			cancel()
+			got = test.fn(ctx, func() error { t.Fatal("attempted removal after cancellation"); return nil })
+			if !errors.Is(got, context.Canceled) {
+				t.Errorf("canceled removal: got %v, want context.Canceled", got)
+			}
+		})
 	}
 }
 
 func TestAuditPreservesResult(t *testing.T) {
 	t.Parallel()
-	var observed error
-	err := RemoveWithAudit(t.Context(), func() error { return fs.ErrPermission }, func(err error) { observed = err })
-	if !errors.Is(observed, fs.ErrPermission) || !errors.Is(err, fs.ErrPermission) {
-		t.Fatalf("audit or caller lost failure: %v, %v", observed, err)
+	for _, tc := range []struct {
+		name            string
+		removeErr, want error
+	}{
+		{name: "removed"},
+		{name: "already_absent", removeErr: fs.ErrNotExist},
+		{name: "permission_failure", removeErr: fs.ErrPermission, want: fs.ErrPermission},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			var observed []error
+			err := RemoveWithAudit(t.Context(), func() error { return tc.removeErr }, func(err error) { observed = append(observed, err) })
+			if len(observed) != 1 || !errors.Is(observed[0], tc.want) || !errors.Is(err, tc.want) {
+				t.Fatalf("observed errors = %v, returned error = %v; want one audit with %v and the same result for the caller", observed, err, tc.want)
+			}
+		})
 	}
 }

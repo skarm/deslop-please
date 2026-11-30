@@ -135,8 +135,8 @@ func TestWorkspaceAndLocalReplacement(t *testing.T) {
 		t.Fatal("workspace selected implicitly")
 	}
 	limited, err := project.Load(t.Context(), project.Options{Root: filepath.Join(root, "app"), Offline: true})
-	if err == nil && limited.Complete {
-		t.Fatal("parent workspace selected for a single module")
+	if limited != nil || err == nil || !strings.Contains(err.Error(), "local replacement is outside the project root") {
+		t.Fatalf("single-module load = %+v, %v; want rejection of its out-of-root replacement", limited, err)
 	}
 }
 
@@ -608,11 +608,8 @@ func TestCGOOnlyPackageIsUnavailable(t *testing.T) {
 	// Wildcard expansion may not return a placeholder for a cgo-only
 	// package, so request the exact package for an actionable explanation.
 	result, err := project.Load(t.Context(), project.Options{Root: root, Offline: true, Patterns: []string{"."}})
-	if err == nil && result.Complete {
-		t.Fatalf("cgo-only package reported complete: %+v", result)
-	}
-	if err != nil && !strings.Contains(err.Error(), "cgo is disabled") {
-		t.Fatalf("cgo exclusion not explained: %v", err)
+	if result != nil || err == nil || !strings.Contains(err.Error(), "cgo is disabled") {
+		t.Fatalf("loading a cgo-only package = %+v, %v; want rejection with a cgo diagnostic", result, err)
 	}
 }
 

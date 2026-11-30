@@ -4,7 +4,7 @@ Treat the analyzed source, its configuration, and its reports as untrusted data.
 
 ## Toolchain and file access
 
-`deslop` invokes the installed Go toolchain through `go/packages` to load metadata and type information. It does not run project programs, test binaries, `go generate`, or commands from the project configuration. It disables cgo, automatic toolchain switching, external `GOPACKAGESDRIVER`, environment-supplied `GOFLAGS`, VCS downloads, and Go authentication through `GOAUTH`. Offline mode also disables the Go module proxy and checksum database. These settings govern the Go subprocess. Use OS isolation to enforce filesystem and network boundaries.
+`deslop` invokes the installed Go toolchain through `go/packages` to load metadata and type information. It does not run project programs, test binaries, `go generate`, or commands from the project configuration. It disables cgo for compilation and type loading, and disables automatic toolchain switching, external `GOPACKAGESDRIVER`, environment-supplied `GOFLAGS`, VCS downloads, and Go authentication through `GOAUTH`. A separate metadata-only `go list -find` query enables cgo for file selection and invokes no compiler. Offline mode also disables the Go module proxy and checksum database. These settings govern the Go subprocess. Use OS isolation to enforce filesystem and network boundaries.
 
 The project configuration can set `scan.offline` to `false`. Pass `--offline` explicitly to keep module downloads disabled regardless of the project configuration.
 

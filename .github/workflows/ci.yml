@@ -28,6 +28,14 @@ jobs:
       - run: go vet ./...
       - run: go test -shuffle=on -count=3 ./...
       - run: go test -tags performanceprobe ./scripts/performance
+      - name: Test documentation modules
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          git ls-files -z -- 'docs/examples/**/go.mod' | while IFS= read -r -d '' module; do
+            printf 'Testing %s\n' "${module%/go.mod}"
+            go -C "${module%/go.mod}" test -shuffle=on ./...
+          done
       - run: go test -race ./...
         if: runner.os != 'Windows'
       - name: Check format
