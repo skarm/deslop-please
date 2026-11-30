@@ -62,6 +62,8 @@ The upstream profile uses an owner boundary. A type qualifies when a working met
 
 An observed external write to shared storage or explicit address-taking can then produce a candidate. This profile uses fixed guard settings and does not apply the Go profile's external-reader threshold. Go evidence can trace a direct accessor chain to the observed write when the target storage is known.
 
+Findings summarize other production fields attributed to the same declaring type. The summary uses the selected profile and boundary. A read can put a field in the external-access list even when the read does not qualify as a finding. The other list records fields with no external access observed in the selected scope. JSON and SARIF expose this as `fieldNeighbors`, with up to eight fields per list and counts of any omitted fields. The baseline continues to compare the finding's own observations.
+
 ### api-leak
 
 Checks an exported API for types from `forbiddenPackages` or `forbiddenGroups`. It follows public type paths through signatures, generic constraints, aliases, embedded interfaces, and reachable exported fields. It handles promoted exported selectors through unexported embedded fields according to Go selector resolution. A policy finding shows the exposed type, the shortest path to it, and the matching policy. Reachable external types are recorded as `api-shape` inventory even without a policy.

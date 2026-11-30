@@ -154,6 +154,20 @@ type OwnerCount struct {
 	Count int    `json:"count"`
 }
 
+// FieldNeighbor identifies another field attributed to the same declaring type.
+type FieldNeighbor struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+}
+
+// FieldNeighbors summarizes external accesses observed for neighboring fields.
+type FieldNeighbors struct {
+	ExternallyAccessed              []FieldNeighbor `json:"externallyAccessed"`
+	NoExternalAccessObserved        []FieldNeighbor `json:"noExternalAccessObserved"`
+	ExternallyAccessedOmitted       int             `json:"externallyAccessedOmitted,omitempty"`
+	NoExternalAccessObservedOmitted int             `json:"noExternalAccessObservedOmitted,omitempty"`
+}
+
 // Finding is a rule diagnostic with supporting evidence and a stable identity.
 type Finding struct {
 	RuleID            string             `json:"ruleId"`
@@ -170,6 +184,7 @@ type Finding struct {
 	Evidence          []Evidence         `json:"evidence,omitempty"`
 	Metrics           map[string]float64 `json:"metrics,omitempty"`
 	OwnerCounts       []OwnerCount       `json:"ownerCounts,omitempty"`
+	FieldNeighbors    *FieldNeighbors    `json:"fieldNeighbors,omitempty"`
 	Fingerprint       string             `json:"fingerprint"`
 	Profiles          []string           `json:"profiles"`
 	Hypothesis        string             `json:"hypothesis,omitempty"`

@@ -85,6 +85,7 @@ func TestCLI(t *testing.T) {
 	t.Run("impact from Git patch", func(t *testing.T) { testImpactGitPatch(t, exe) })
 	t.Run("architecture contract review", func(t *testing.T) { testContractReview(t, exe) })
 	t.Run("field IDs across package scopes", func(t *testing.T) { testFieldIDsAcrossScopes(t, exe) })
+	t.Run("field leak neighbors and baseline", func(t *testing.T) { testFieldLeakNeighborsCLI(t, exe) })
 	t.Run("policy baseline and partial", func(t *testing.T) {
 		testPolicyAndBaseline(t, exe)
 	})

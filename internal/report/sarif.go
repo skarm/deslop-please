@@ -63,6 +63,7 @@ type sarifProperties struct {
 	Confidence       analysis.Certainty         `json:"confidence"`
 	Evidence         []analysis.Evidence        `json:"evidence,omitempty"`
 	OwnerCounts      []analysis.OwnerCount      `json:"ownerCounts,omitempty"`
+	FieldNeighbors   *analysis.FieldNeighbors   `json:"fieldNeighbors,omitempty"`
 	Subject          string                     `json:"subject"`
 	SuppressionAudit *analysis.SuppressionAudit `json:"suppressionAudit,omitempty"`
 }
@@ -149,7 +150,8 @@ func findingToSARIF(f analysis.Finding, ruleIndex int) sarifResult {
 		Message: literalSARIFMessage(f.Message), Fingerprints: sarifFingerprints{Deslop: f.Fingerprint},
 		Properties: sarifProperties{
 			Baseline: f.Baseline, BaselineEvidence: f.BaselineEvidence, Category: f.Category, Confidence: f.Confidence,
-			Evidence: sarifEvidence(f.Evidence), OwnerCounts: f.OwnerCounts, Subject: f.Subject, SuppressionAudit: f.SuppressionAudit,
+			Evidence: sarifEvidence(f.Evidence), OwnerCounts: f.OwnerCounts, FieldNeighbors: f.FieldNeighbors,
+			Subject: f.Subject, SuppressionAudit: f.SuppressionAudit,
 		},
 	}
 

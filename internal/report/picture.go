@@ -138,7 +138,35 @@ func fieldPicture(f analysis.Finding) string {
 		fmt.Fprintf(&out, "  └─ … %d access site(s) and %d owner(s) omitted\n", max(0, sites), max(0, owners))
 	}
 
+	if fields := f.FieldNeighbors; fields != nil {
+		writeFieldNeighbors(&out, "Other fields used outside", fields.ExternallyAccessed, fields.ExternallyAccessedOmitted)
+		writeFieldNeighbors(&out, "Other fields with no observed external access", fields.NoExternalAccessObserved, fields.NoExternalAccessObservedOmitted)
+	}
+
 	return out.String()
+}
+
+func writeFieldNeighbors(out *strings.Builder, label string, fields []analysis.FieldNeighbor, omitted int) {
+	fmt.Fprintf(out, "  %s · ", label)
+
+	if len(fields) == 0 {
+		out.WriteString("none\n")
+		return
+	}
+
+	for i, field := range fields {
+		if i > 0 {
+			out.WriteString(", ")
+		}
+
+		out.WriteString(bounded(field.Name))
+	}
+
+	if omitted > 0 {
+		fmt.Fprintf(out, ", +%d more", omitted)
+	}
+
+	out.WriteByte('\n')
 }
 
 func navigationPicture(item analysis.Item) string {

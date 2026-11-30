@@ -1,0 +1,60 @@
+{
+  "go": {
+    "schemaVersion": 1,
+    "entries": [
+      {
+        "ruleId": "field-leak",
+        "fingerprint": "12ff4f8ea3fcd5588f9dd6ecd3c4317ffcff9c627ae3a16e5baaace10e2b3fd1",
+        "comparableEvidence": {
+          "version": 1,
+          "keys": [
+            "215d164c0a2a62146d53253530cbc5db90c02701ffa49a644d1951fc80bdacb3",
+            "c20cefa637e8d5783c58fc8d1636816fd3a679f8674ca89e8ad38a736f18ddae"
+          ],
+          "complete": true
+        }
+      },
+      {
+        "ruleId": "field-leak",
+        "fingerprint": "c16bb75e3637f9498d327aec2225d1958f0ec33be1239f3c7301a7efb6244d8b",
+        "comparableEvidence": {
+          "version": 1,
+          "keys": [
+            "215d164c0a2a62146d53253530cbc5db90c02701ffa49a644d1951fc80bdacb3",
+            "c20cefa637e8d5783c58fc8d1636816fd3a679f8674ca89e8ad38a736f18ddae"
+          ],
+          "complete": true
+        }
+      }
+    ]
+  },
+  "upstream": {
+    "schemaVersion": 1,
+    "entries": [
+      {
+        "ruleId": "field-leak",
+        "fingerprint": "12ff4f8ea3fcd5588f9dd6ecd3c4317ffcff9c627ae3a16e5baaace10e2b3fd1",
+        "comparableEvidence": {
+          "version": 1,
+          "keys": [
+            "215d164c0a2a62146d53253530cbc5db90c02701ffa49a644d1951fc80bdacb3",
+            "c20cefa637e8d5783c58fc8d1636816fd3a679f8674ca89e8ad38a736f18ddae"
+          ],
+          "complete": true
+        }
+      },
+      {
+        "ruleId": "field-leak",
+        "fingerprint": "c16bb75e3637f9498d327aec2225d1958f0ec33be1239f3c7301a7efb6244d8b",
+        "comparableEvidence": {
+          "version": 1,
+          "keys": [
+            "215d164c0a2a62146d53253530cbc5db90c02701ffa49a644d1951fc80bdacb3",
+            "c20cefa637e8d5783c58fc8d1636816fd3a679f8674ca89e8ad38a736f18ddae"
+          ],
+          "complete": true
+        }
+      }
+    ]
+  }
+}

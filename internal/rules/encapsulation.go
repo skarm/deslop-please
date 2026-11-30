@@ -260,6 +260,10 @@ func fieldLeaks(ctx context.Context, i *index.Index, opt fieldLeakOptions) ([]an
 		findings = append(findings, fieldLeakFinding(field, key, observation, guard, values, i.Complete))
 	}
 
+	if err := addFieldNeighbors(ctx, i, grouped, findings); err != nil {
+		return nil, nil, err
+	}
+
 	return findings, items, nil
 }
 
