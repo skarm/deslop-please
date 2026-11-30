@@ -22,6 +22,8 @@ Add `--strict-groups` to the CI check when each configured selector should match
 
 Copy the template to the Go project root, or merge its workflow into the project's existing instructions. Give the agent access to the local `deslop` CLI and the source. [AGENTS.md template](examples/AGENTS.md)
 
+Codex loads project guidance from `AGENTS.md`. If Claude Code is configured to use `CLAUDE.md` or your version needs it, put `@AGENTS.md` in the adjacent `CLAUDE.md` to share the same instructions. [Codex project instructions](https://learn.chatgpt.com/docs/agent-configuration/agents-md) · [Claude Code project memory](https://code.claude.com/docs/en/memory#share-one-file-with-other-coding-tools)
+
 For a one-off review, share the template with the agent and fill in the scope below.
 
 > Follow the architecture review workflow in `AGENTS.md`. Review `[change or group of findings]`, focusing on `[caller scenario]`. Check who owns the data affected by the change.
@@ -30,7 +32,7 @@ Use the structured call graph when an agent needs caller and callee IDs or sourc
 
 ### deslop skill
 
-The `deslop` skill gives coding agents a workflow for tracing calls, finding dependents, and reviewing architecture in Go projects. Copy `skills/deslop` into the agent's skills directory and make the `deslop` CLI available on the agent's `PATH`. [Skill instructions](../skills/deslop/SKILL.md)
+The `deslop` skill gives coding agents a workflow for tracing calls, finding dependents, and reviewing Go architecture. Copy this repository's `skills/deslop` directory, including `references/`, into your project's `.agents/skills/` for Codex or `.claude/skills/` for Claude Code. Make the `deslop` CLI available on the agent's `PATH`. [Skill instructions](../skills/deslop/SKILL.md) · [Codex skills](https://learn.chatgpt.com/docs/build-skills#where-codex-loads-local-skills) · [Claude Code skills](https://code.claude.com/docs/en/skills#choose-where-skills-load)
 
 ### Tracing a loader change
 

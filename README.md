@@ -6,14 +6,16 @@ The checks draw on the second edition of John Ousterhout's *A Philosophy of Soft
 
 ## Quick start
 
-From the repository root, build the CLI with Go 1.27.4 or later and run a first scan.
+Clone the repository, build the CLI with Go 1.27.4 or later, and run a first scan.
 
 ```sh
+git clone https://github.com/skarm/deslop-please.git
+cd deslop-please
 go build -o ./bin/deslop ./cmd/deslop
 ./bin/deslop scan --fail-on=none
 ```
 
-To install the CLI from the checkout, run `go install ./cmd/deslop`.
+To install the CLI from the checkout, run `go install ./cmd/deslop`. Add the install directory to the `PATH` available to your agent. Go uses `GOBIN` when set and otherwise installs into `bin` under the first `GOPATH` entry. Check that the agent's environment can run `deslop version --format=json`.
 
 ## Using deslop with coding agents
 
@@ -25,7 +27,34 @@ Use `deslop` to map the code a refactor could affect and check the finished patc
 
 **Example from this repository.** In a review of a proposal to make `project.File.Path` absolute, the agent without `deslop` missed a check between the two loads used by upstream `module-cycle`. `impact` led the other agent to `sameSelectedProduction`, which compares file paths and content digests. Making paths absolute in just one load made the check report changed packages even though the file contents matched. [Production context check](internal/project/production_context.go#L96)
 
-Add the workflow to your project's instructions or give the agent the `deslop` skill. [AGENTS.md template](docs/examples/AGENTS.md) · [deslop skill](skills/deslop/SKILL.md)
+### Install and invoke the skill
+
+From the root of your Go project, set `deslop_repo` to the path of this checkout and run the commands for your agent. The copy includes the skill's reference files. [Skill instructions](skills/deslop/SKILL.md)
+
+```sh
+deslop_repo=/path/to/deslop-please
+
+# Codex
+mkdir -p .agents/skills
+cp -R "$deslop_repo/skills/deslop" .agents/skills/
+
+# Claude Code
+mkdir -p .claude/skills
+cp -R "$deslop_repo/skills/deslop" .claude/skills/
+```
+
+Open your Go project in the agent and try a prompt.
+
+- In Codex, type `$` to select `deslop`. In this repository, try `$deslop Trace callers of project.Load and cite the call sites.` [Codex skills](https://learn.chatgpt.com/docs/build-skills#how-chatgpt-and-codex-use-skills)
+- In Claude Code, try `/deslop Review this patch for package boundary violations and verify the findings against the source.` [Claude Code skills](https://code.claude.com/docs/en/skills#pass-arguments-to-skills)
+
+### Add project instructions
+
+If your Go project already has `AGENTS.md`, merge the template into it. Otherwise, from the project root run `cp "$deslop_repo/docs/examples/AGENTS.md" AGENTS.md`. [AGENTS.md template](docs/examples/AGENTS.md)
+
+For Claude Code setups that use `CLAUDE.md` for project instructions, add `@AGENTS.md` on its own line in the `CLAUDE.md` next to it. [Claude Code project instructions](https://code.claude.com/docs/en/memory#share-one-file-with-other-coding-tools)
+
+In a new session, ask the agent to apply the project workflow. For example, “Use deslop to check whether this refactor introduces a dependency forbidden by our package rules. Cite the imports behind any findings.” The template also works on its own with the CLI installed.
 
 ## Documentation
 
