@@ -6,16 +6,26 @@ The checks draw on the second edition of John Ousterhout's *A Philosophy of Soft
 
 ## Quick start
 
-Clone the repository, build the CLI with Go 1.27.4 or later, and run a first scan.
+Use Go 1.27.4 or later. Download the `v0.1.0` archive for your platform, verify it against `SHA256SUMS`, and put the extracted binary on your `PATH`. [Release archives and checksums](https://github.com/skarm/deslop-please/releases/tag/v0.1.0)
+
+You can also install the latest available version with Go when the module and its checksums are available through the public Go services.
 
 ```sh
-git clone https://github.com/skarm/deslop-please.git
-cd deslop-please
-go build -o ./bin/deslop ./cmd/deslop
-./bin/deslop scan --fail-on=none
+go install github.com/skarm/deslop-please/cmd/deslop@latest
 ```
 
-To install the CLI from the checkout, run `go install ./cmd/deslop`. Add the install directory to the `PATH` available to your agent. Go uses `GOBIN` when set and otherwise installs into `bin` under the first `GOPATH` entry. Check that the agent's environment can run `deslop version --format=json`.
+Go uses `GOBIN` when set and otherwise installs into `bin` under the first `GOPATH` entry. Add that directory to your `PATH`. If Go reports a module lookup or checksum database error, use the release archive. For agent use, check that the agent's environment can run `deslop version --format=json`.
+
+From the directory containing your project's `go.mod`, prepare its dependencies and run a first scan.
+
+```sh
+go mod download
+deslop scan --offline --fail-on=none
+```
+
+The scan shows findings and reserves nonzero exit codes for errors, incomplete analysis, and interruption. [Build profiles and package scope](docs/usage.md#build-profile-and-package-scope) · [Exit codes](docs/usage.md#exit-codes)
+
+To install a development revision, run `go install ./cmd/deslop` from a checkout.
 
 ## Using deslop with coding agents
 
