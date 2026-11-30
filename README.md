@@ -32,7 +32,7 @@ To install a development revision, run `go install ./cmd/deslop` from a checkout
 Use `deslop` to map the code a refactor could affect and check the finished patch against the project's architecture rules. The agent can cite symbol IDs, dependency paths, and source locations in its review.
 
 - **Trace a workflow.** `graph --kind=calls --symbol NAME` follows calls from an entry point and points to their source locations. Agents can read the call graph with `--format=json` or `--format=yaml`. [Call graph formats](docs/usage.md#json-and-yaml-for-agents)
-- **Scope a refactor.** `impact` follows dependencies back from a function, type, or package. The paths help the agent find indirect consumers and choose which code and tests to check.
+- **Scope a refactor.** `impact` follows dependencies back from a function, type, or package. Pass a Git patch to `impact --diff=-` on stdin to find changed declarations and their dependents in one run. [Impact of a Git patch](docs/usage.md#impact-of-a-git-patch)
 - **Review a patch.** `scan` points to the imports and references behind findings such as layer cycles, forbidden dependencies, or writes to another type's internal state. `baseline check` lets CI gate new or worsened findings against a saved baseline.
 
 **Example from this repository.** In a review of a proposal to make `project.File.Path` absolute, the agent without `deslop` missed a check between the two loads used by upstream `module-cycle`. `impact` led the other agent to `sameSelectedProduction`, which compares file paths and content digests. Making paths absolute in just one load made the check report changed packages even though the file contents matched. [Production context check](internal/project/production_context.go#L96)

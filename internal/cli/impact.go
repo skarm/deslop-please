@@ -37,7 +37,7 @@ type impactResult struct {
 	Issues        []analysis.Issue `json:"issues"`
 }
 
-func impactCommand(ctx context.Context, args []string, out io.Writer) (int, error) {
+func impactCommand(ctx context.Context, args []string, in io.Reader, out io.Writer) (int, error) {
 	const (
 		defaultImpactDepth = 4
 		maxImpactDepth     = 32
@@ -50,6 +50,7 @@ func impactCommand(ctx context.Context, args []string, out io.Writer) (int, erro
 	var s scope
 	s.registerProjectReport(f)
 	target := f.String("symbol", "", "stable graph node ID")
+	diff := f.String("diff", "", "Git patch file, or - to read the patch from stdin")
 	kind := f.String("kind", graphSymbols, "symbols, packages or owners")
 	depth := f.Int("depth", defaultImpactDepth, "maximum dependency distance (1–"+strconv.Itoa(maxImpactDepth)+")")
 
@@ -58,15 +59,27 @@ func impactCommand(ctx context.Context, args []string, out io.Writer) (int, erro
 		return exitOK, err
 	}
 
-	if *target == "" || *depth < 1 || *depth > maxImpactDepth || *limit < 1 || *limit > maxImpactLimit {
-		return exitError, fmt.Errorf("impact requires --symbol, depth from 1 to %d and limit from 1 to %d", maxImpactDepth, maxImpactLimit)
+	if (*target == "") == (*diff == "") {
+		return exitError, errors.New("impact requires exactly one of --symbol or --diff")
+	}
+
+	if *depth < 1 || *depth > maxImpactDepth || *limit < 1 || *limit > maxImpactLimit {
+		return exitError, fmt.Errorf("impact requires depth from 1 to %d and limit from 1 to %d", maxImpactDepth, maxImpactLimit)
 	}
 
 	if !slices.Contains([]string{graphSymbols, graphPackages, graphOwners}, *kind) || !slices.Contains([]string{report.FormatText, report.FormatJSON}, s.format) {
 		return exitError, errors.New("impact requires kind symbols, packages or owners, and format text or json")
 	}
 
+	if *diff != "" && *kind != graphSymbols {
+		return exitError, errors.New("impact --diff requires --kind=symbols")
+	}
+
 	return s.withGraphSnapshot(ctx, f, func(ctx context.Context, r analysis.Report, snapshot rules.Snapshot) (int, error) {
+		if *diff != "" {
+			return s.writeDiffImpact(ctx, in, out, r, snapshot, *diff, *depth, *limit)
+		}
+
 		result, err := buildImpact(ctx, r, snapshot, *target, *kind, *depth, *limit)
 		if err != nil {
 			return exitError, err
@@ -125,12 +138,7 @@ func buildImpact(ctx context.Context, r analysis.Report, snapshot rules.Snapshot
 		Depth: depth, Dependents: []dependent{}, Issues: r.Issues,
 	}
 	if kind == graphSymbols {
-		for _, fn := range snapshot.Index.Functions {
-			if slices.ContainsFunc(fn.Calls, func(call index.Call) bool { return call.Certainty != analysis.Direct }) {
-				result.UnknownEdges = true
-				break
-			}
-		}
+		result.UnknownEdges = unresolvedImpactCalls(snapshot.Index)
 	}
 
 	reachable, err := g.Dependents(ctx, result.Target, result.Depth, limit, maxImpactEdges)
@@ -138,9 +146,7 @@ func buildImpact(ctx context.Context, r analysis.Report, snapshot rules.Snapshot
 		return impactResult{}, err
 	}
 
-	for _, path := range reachable.Paths {
-		result.Dependents = append(result.Dependents, dependent{path[0], len(path) - 1, path})
-	}
+	result.Dependents = impactDependents(reachable.Paths)
 
 	result.More = reachable.LimitReached
 	result.UnknownEdges = result.UnknownEdges || reachable.Unresolved
@@ -151,6 +157,25 @@ func buildImpact(ctx context.Context, r analysis.Report, snapshot rules.Snapshot
 	}
 
 	return result, nil
+}
+
+func unresolvedImpactCalls(i *index.Index) bool {
+	for _, fn := range i.Functions {
+		if slices.ContainsFunc(fn.Calls, func(call index.Call) bool { return call.Certainty != analysis.Direct }) {
+			return true
+		}
+	}
+
+	return false
+}
+
+func impactDependents(paths [][]string) []dependent {
+	result := make([]dependent, 0, len(paths))
+	for _, path := range paths {
+		result = append(result, dependent{path[0], len(path) - 1, path})
+	}
+
+	return result
 }
 
 func (r impactResult) writeText(w io.Writer) error {
@@ -164,25 +189,37 @@ func (r impactResult) writeText(w io.Writer) error {
 		}
 	}
 
-	for _, d := range r.Dependents {
+	if err := writeImpactDependents(w, r.Dependents, r.More); err != nil {
+		return err
+	}
+
+	return writeImpactLimits(w, r.WorkExhausted, r.UnknownEdges)
+}
+
+func writeImpactDependents(w io.Writer, dependents []dependent, more bool) error {
+	for _, d := range dependents {
 		if _, err := fmt.Fprintf(w, "%d  %s  [%s]\n", d.Depth, report.SafeText(d.ID), report.SafeText(strings.Join(d.Path, " "))); err != nil {
 			return err
 		}
 	}
 
-	if r.More {
+	if more {
 		if _, err := fmt.Fprintln(w, "Additional dependents omitted at the requested limit."); err != nil {
 			return err
 		}
 	}
 
-	if r.WorkExhausted {
+	return nil
+}
+
+func writeImpactLimits(w io.Writer, workExhausted, unknownEdges bool) error {
+	if workExhausted {
 		if _, err := fmt.Fprintln(w, "Impact work budget exceeded. Additional dependents may be missing."); err != nil {
 			return err
 		}
 	}
 
-	if r.UnknownEdges {
+	if unknownEdges {
 		if _, err := fmt.Fprintln(w, "Possible or unresolved relationships are outside the confirmed paths."); err != nil {
 			return err
 		}

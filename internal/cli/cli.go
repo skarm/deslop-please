@@ -56,6 +56,7 @@ Commands:
   graph [--kind packages|symbols|owners|groups] [--format json|dot] [options]
   graph --kind calls [--format json|yaml|svg] [--symbol NAME|ID [--depth N]] [options]
   impact --symbol ID [--kind symbols|packages|owners] [options]
+  impact --diff PATCH_OR_DASH [options]
   rules list [--format text|json]
   rules explain RULE_ID
   config validate [--root DIR] [--config FILE]
@@ -79,9 +80,15 @@ func version() string {
 // Run executes the CLI with arguments that exclude the program name. It writes
 // command output to out, reports errors to stderr, and returns the exit status.
 func Run(ctx context.Context, args []string, out, stderr io.Writer) int {
+	return RunWithInput(ctx, args, nil, out, stderr)
+}
+
+// RunWithInput executes the CLI with an input stream for commands that read stdin.
+// The caller owns in and may need to unblock a pending read after cancellation.
+func RunWithInput(ctx context.Context, args []string, in io.Reader, out, stderr io.Writer) int {
 	status, err := exitError, ctx.Err()
 	if err == nil {
-		status, err = dispatch(ctx, args, out)
+		status, err = dispatch(ctx, args, in, out)
 	}
 
 	ctxErr := ctx.Err()
@@ -102,7 +109,7 @@ func Run(ctx context.Context, args []string, out, stderr io.Writer) int {
 	return status
 }
 
-func dispatch(ctx context.Context, args []string, out io.Writer) (int, error) {
+func dispatch(ctx context.Context, args []string, in io.Reader, out io.Writer) (int, error) {
 	if len(args) == 0 || args[0] == "help" || isHelpFlag(args[0]) {
 		_, err := io.WriteString(out, usage)
 		return exitOK, err
@@ -123,7 +130,7 @@ func dispatch(ctx context.Context, args []string, out io.Writer) (int, error) {
 	case "baseline":
 		return baselineCommand(ctx, args, out)
 	case "impact":
-		return impactCommand(ctx, args, out)
+		return impactCommand(ctx, args, in, out)
 	default:
 		return exitError, errors.New("unknown command; see deslop --help")
 	}

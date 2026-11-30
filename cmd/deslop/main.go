@@ -12,7 +12,7 @@ import (
 
 func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	status := cli.Run(ctx, os.Args[1:], os.Stdout, os.Stderr)
+	status := cli.RunWithInput(ctx, os.Args[1:], os.Stdin, os.Stdout, os.Stderr)
 
 	stop()
 	os.Exit(status)

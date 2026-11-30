@@ -173,15 +173,14 @@ const (
 
 // File records the physical Go source file and its project-relative report path.
 type File struct {
-	Path      string `json:"path"`
-	Physical  string `json:"-"`
-	Generated bool   `json:"generated"`
-	Test      bool   `json:"test"`
-	Lines     int    `json:"lines"`
-	Digest    string `json:"-"`
-
+	Path          string `json:"path"`
+	Physical      string `json:"-"`
+	Digest        string `json:"-"`
 	continuations []uint32
+	Generated     bool `json:"generated"`
+	Test          bool `json:"test"`
 	hasUTF8BOM    bool
+	Lines         int `json:"lines"`
 }
 
 // Column converts a physical one-based Go byte column to a Unicode code point

@@ -79,6 +79,7 @@ func TestCLI(t *testing.T) {
 	}
 	t.Run("call graph SVG and JSON", func(t *testing.T) { testCallGraphCLI(t, exe) })
 	t.Run("cgo exclusions in coverage", func(t *testing.T) { testCGOSkippedPackages(t, exe) })
+	t.Run("impact from Git patch", func(t *testing.T) { testImpactGitPatch(t, exe) })
 	t.Run("architecture contract review", func(t *testing.T) { testContractReview(t, exe) })
 	t.Run("field IDs across package scopes", func(t *testing.T) { testFieldIDsAcrossScopes(t, exe) })
 	t.Run("policy baseline and partial", func(t *testing.T) {

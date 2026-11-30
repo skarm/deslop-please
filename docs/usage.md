@@ -95,6 +95,19 @@ Every variable in `var A, B = Pair()` depends on `Pair`. In an initializer list,
 
 Use `deslop impact --symbol ID` to trace confirmed reverse dependencies. Set `--kind` to `symbols`, `packages`, or `owners` and get node IDs from the corresponding graph. A package ID is its full import path. Keep the root, profile, and package patterns consistent across queries. In JSON, each `dependents[].witness` shows a shortest path from the dependent back to the target. Inspect `limitReached`, `workExhausted`, and `unresolvedRelationshipsObserved` when assessing coverage. Treat these paths as places to investigate for a change. [Architecture review](review.md)
 
+### Impact of a Git patch
+
+Run from the analysis root with the patch's new version present in the working tree. This example includes staged and unstaged changes to tracked files.
+
+```sh
+git diff --no-color --src-prefix=a/ --dst-prefix=b/ --relative HEAD -- . |
+  deslop impact --offline --diff=- --format=json
+```
+
+You can pass a saved patch with `--diff=FILE`. The unified patch must use standard `a/` and `b/` prefixes and paths relative to the analysis root. The command maps changed lines to current function, method, and package-level type declarations in the selected build profile. Each `changes[]` entry includes the symbol, its declaration location, and the same confirmed reverse dependency paths as `impact --symbol`. The `--depth` and `--limit` options apply to each changed symbol.
+
+The `unmapped` list includes Go edit ranges outside the selected declarations and ranges for deleted Go files. A `lineCount` of zero indicates a deletion after `line` in the current file. The report uses the current dependency graph. To trace dependents of a deleted declaration, run `impact --symbol` on the base revision. Git can represent exact renames without changed lines. Use `git diff --no-renames` to include the removed and added sides of a moved file. The command accepts patches up to 16 MiB and reports impact for up to 256 changed symbols per run.
+
 ## SVG call graphs
 
 `deslop graph --kind=calls` renders the statically resolved calls within the selected build profile and package scope. Calls through interfaces or function values can remain unresolved.
