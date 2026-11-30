@@ -95,6 +95,24 @@ Every variable in `var A, B = Pair()` depends on `Pair`. In an initializer list,
 
 Use `deslop impact --symbol ID` to trace confirmed reverse dependencies. Set `--kind` to `symbols`, `packages`, or `owners` and get node IDs from the corresponding graph. A package ID is its full import path. Keep the root, profile, and package patterns consistent across queries. In JSON, each `dependents[].witness` shows a shortest path from the dependent back to the target. Inspect `limitReached`, `workExhausted`, and `unresolvedRelationshipsObserved` when assessing coverage. Treat these paths as places to investigate for a change. [Architecture review](review.md)
 
+### Compare architecture group snapshots
+
+Save a complete group graph from each revision with the same group configuration, package scope, and build profile.
+
+```sh
+# Run before the change.
+deslop graph --kind=groups --format=json --output=before.json
+# Run after the change.
+deslop graph --kind=groups --format=json --output=after.json
+deslop graph diff --before=before.json --after=after.json
+```
+
+The report lists added and removed directed dependencies between groups. Each entry shows the importing and imported packages and the source locations retained by its snapshot. Added dependencies use the later snapshot. Removed dependencies use the earlier one. A dependency present on both sides stays out of the report even if the imports supporting it moved or changed.
+
+Use `--format=json` for structured `added` and `removed` lists and `--output=FILE` to save the result. Each edge preserves the snapshot's `count`, `sites`, and `sitesTruncated` fields. The command accepts JSON group snapshots up to 16 MiB each and exits with code 0 after a successful comparison.
+
+The comparison requires complete snapshots and matching build profiles. New snapshots include a `scope` fingerprint of their package patterns and group selectors. The fingerprints must match when present in both snapshots. For an older snapshot without `scope`, verify the package patterns and group selectors using the revision that produced it.
+
 ### Impact of a Git patch
 
 Run from the analysis root with the patch's new version present in the working tree. This example includes staged and unstaged changes to tracked files.

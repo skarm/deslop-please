@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/skarm/deslop-please/internal/analysis"
+	"github.com/skarm/deslop-please/internal/config"
 	"github.com/skarm/deslop-please/internal/index"
 	"github.com/skarm/deslop-please/internal/report"
 	"github.com/skarm/deslop-please/internal/rules"
@@ -75,7 +76,7 @@ func impactCommand(ctx context.Context, args []string, in io.Reader, out io.Writ
 		return exitError, errors.New("impact --diff requires --kind=symbols")
 	}
 
-	return s.withGraphSnapshot(ctx, f, func(ctx context.Context, r analysis.Report, snapshot rules.Snapshot) (int, error) {
+	return s.withGraphSnapshot(ctx, f, func(ctx context.Context, r analysis.Report, snapshot rules.Snapshot, _ config.Config) (int, error) {
 		if *diff != "" {
 			return s.writeDiffImpact(ctx, in, out, r, snapshot, *diff, *depth, *limit)
 		}

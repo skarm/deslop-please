@@ -14,7 +14,7 @@ import (
 	"github.com/skarm/deslop-please/internal/rules"
 )
 
-func (s *scope) withGraphSnapshot(ctx context.Context, f *flag.FlagSet, finish func(context.Context, analysis.Report, rules.Snapshot) (int, error)) (int, error) {
+func (s *scope) withGraphSnapshot(ctx context.Context, f *flag.FlagSet, finish func(context.Context, analysis.Report, rules.Snapshot, config.Config) (int, error)) (int, error) {
 	cfg, source, err := s.resolve(f)
 	if err != nil {
 		return exitError, err
@@ -32,7 +32,7 @@ func (s *scope) withGraphSnapshot(ctx context.Context, f *flag.FlagSet, finish f
 		return exitError, incomplete(r)
 	}
 
-	return finish(ctx, r, snapshot)
+	return finish(ctx, r, snapshot, cfg)
 }
 
 func (s *scope) projectOptions() project.Options {

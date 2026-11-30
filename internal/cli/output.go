@@ -42,13 +42,8 @@ func checkCompilationOutput(ctx context.Context, p *project.Project, output stri
 		return nil
 	}
 
-	switch strings.ToLower(filepath.Base(output)) {
-	case project.ModuleFile, project.ModuleSumFile, project.WorkspaceFile, project.WorkspaceSumFile, config.DefaultFilename:
-		return errors.New("output cannot replace Go project or configuration files")
-	}
-
-	if strings.EqualFold(filepath.Ext(output), project.SourceExtension) {
-		return errors.New("output cannot replace Go source files")
+	if err := checkReportOutputName(output); err != nil {
+		return err
 	}
 
 	destination, err := os.Stat(output)
@@ -67,6 +62,19 @@ func checkCompilationOutput(ctx context.Context, p *project.Project, output stri
 
 	if contained {
 		return errors.New("output cannot replace a Go compilation input")
+	}
+
+	return nil
+}
+
+func checkReportOutputName(output string) error {
+	switch strings.ToLower(filepath.Base(output)) {
+	case project.ModuleFile, project.ModuleSumFile, project.WorkspaceFile, project.WorkspaceSumFile, config.DefaultFilename:
+		return errors.New("output cannot replace Go project or configuration files")
+	}
+
+	if strings.EqualFold(filepath.Ext(output), project.SourceExtension) {
+		return errors.New("output cannot replace Go source files")
 	}
 
 	return nil

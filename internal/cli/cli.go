@@ -55,6 +55,7 @@ Commands:
   baseline create|check|prune [options]
   graph [--kind packages|symbols|owners|groups] [--format json|dot] [options]
   graph --kind calls [--format json|yaml|svg] [--symbol NAME|ID [--depth N]] [options]
+  graph diff --before FILE --after FILE [--format text|json] [--output FILE]
   impact --symbol ID [--kind symbols|packages|owners] [options]
   impact --diff PATCH_OR_DASH [options]
   rules list [--format text|json]

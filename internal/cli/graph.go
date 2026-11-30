@@ -10,6 +10,7 @@ import (
 	"strconv"
 
 	"github.com/skarm/deslop-please/internal/analysis"
+	"github.com/skarm/deslop-please/internal/config"
 	"github.com/skarm/deslop-please/internal/graph"
 	"github.com/skarm/deslop-please/internal/index"
 	"github.com/skarm/deslop-please/internal/report"
@@ -23,8 +24,23 @@ const (
 	graphGroups   = "groups"
 )
 
+type dependencyGraphSnapshot struct {
+	SchemaVersion int              `json:"schemaVersion"`
+	Kind          string           `json:"kind"`
+	Status        analysis.Status  `json:"status"`
+	Profile       string           `json:"profile"`
+	Scope         string           `json:"scope,omitempty"`
+	Nodes         []graph.Node     `json:"nodes"`
+	Edges         []graph.Edge     `json:"edges"`
+	Issues        []analysis.Issue `json:"issues"`
+}
+
 func graphCommand(ctx context.Context, args []string, out io.Writer) (int, error) {
 	const defaultDepth = 3
+
+	if len(args) > 0 && args[0] == "diff" {
+		return graphDiffCommand(ctx, args[1:], out)
+	}
 
 	f := newFlags("graph")
 
@@ -43,12 +59,12 @@ func graphCommand(ctx context.Context, args []string, out io.Writer) (int, error
 		return exitError, err
 	}
 
-	return s.withGraphSnapshot(ctx, f, func(ctx context.Context, r analysis.Report, snapshot rules.Snapshot) (int, error) {
+	return s.withGraphSnapshot(ctx, f, func(ctx context.Context, r analysis.Report, snapshot rules.Snapshot, cfg config.Config) (int, error) {
 		var err error
 		if *kind == report.CallGraphKind {
 			err = writeCallGraph(ctx, s, out, r, snapshot, *symbol, *depth)
 		} else {
-			err = writeDependencyGraph(ctx, s, out, r, snapshot, *kind)
+			err = writeDependencyGraph(ctx, s, out, r, snapshot, *kind, cfg.Groups)
 		}
 
 		if err != nil {
@@ -167,8 +183,9 @@ func writeCallGraph(ctx context.Context, s scope, out io.Writer, r analysis.Repo
 	return nil
 }
 
-func writeDependencyGraph(ctx context.Context, s scope, out io.Writer, r analysis.Report, snapshot rules.Snapshot, kind string) error {
+func writeDependencyGraph(ctx context.Context, s scope, out io.Writer, r analysis.Report, snapshot rules.Snapshot, kind string, groups []config.Group) error {
 	g := snapshot.Graphs.Packages
+	scopeID := ""
 
 	switch kind {
 	case graphSymbols:
@@ -180,6 +197,8 @@ func writeDependencyGraph(ctx context.Context, s scope, out io.Writer, r analysi
 		if g == nil {
 			return errors.New("group graph requires configured groups")
 		}
+
+		scopeID = groupGraphScope(r.Coverage.Patterns, groups)
 	}
 
 	return s.write(ctx, out, func(w io.Writer) error {
@@ -187,15 +206,10 @@ func writeDependencyGraph(ctx context.Context, s scope, out io.Writer, r analysi
 		case report.FormatDOT:
 			return report.WriteDOT(w, kind, g, r.Status)
 		default:
-			return report.WriteJSON(w, struct {
-				SchemaVersion int              `json:"schemaVersion"`
-				Kind          string           `json:"kind"`
-				Status        analysis.Status  `json:"status"`
-				Profile       string           `json:"profile"`
-				Nodes         []graph.Node     `json:"nodes"`
-				Edges         []graph.Edge     `json:"edges"`
-				Issues        []analysis.Issue `json:"issues"`
-			}{1, kind, r.Status, g.Profile(), g.Nodes(), g.Edges(), r.Issues})
+			return report.WriteJSON(w, dependencyGraphSnapshot{
+				SchemaVersion: 1, Kind: kind, Status: r.Status, Profile: g.Profile(), Scope: scopeID,
+				Nodes: g.Nodes(), Edges: g.Edges(), Issues: r.Issues,
+			})
 		}
 	})
 }

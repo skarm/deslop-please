@@ -78,6 +78,7 @@ func TestCLI(t *testing.T) {
 		})
 	}
 	t.Run("call graph SVG and JSON", func(t *testing.T) { testCallGraphCLI(t, exe) })
+	t.Run("group graph diff", func(t *testing.T) { testGroupGraphDiffCLI(t, exe) })
 	t.Run("cgo exclusions in coverage", func(t *testing.T) { testCGOSkippedPackages(t, exe) })
 	t.Run("impact from Git patch", func(t *testing.T) { testImpactGitPatch(t, exe) })
 	t.Run("architecture contract review", func(t *testing.T) { testContractReview(t, exe) })
