@@ -25,14 +25,15 @@ const (
 )
 
 type dependencyGraphSnapshot struct {
-	SchemaVersion int              `json:"schemaVersion"`
-	Kind          string           `json:"kind"`
-	Status        analysis.Status  `json:"status"`
-	Profile       string           `json:"profile"`
-	Scope         string           `json:"scope,omitempty"`
-	Nodes         []graph.Node     `json:"nodes"`
-	Edges         []graph.Edge     `json:"edges"`
-	Issues        []analysis.Issue `json:"issues"`
+	SchemaVersion int                  `json:"schemaVersion"`
+	Kind          string               `json:"kind"`
+	Status        analysis.Status      `json:"status"`
+	Profile       string               `json:"profile"`
+	Scope         string               `json:"scope,omitempty"`
+	Coverage      *rules.GroupCoverage `json:"coverage,omitempty"`
+	Nodes         []graph.Node         `json:"nodes"`
+	Edges         []graph.Edge         `json:"edges"`
+	Issues        []analysis.Issue     `json:"issues"`
 }
 
 func graphCommand(ctx context.Context, args []string, out io.Writer) (int, error) {
@@ -185,7 +186,11 @@ func writeCallGraph(ctx context.Context, s scope, out io.Writer, r analysis.Repo
 
 func writeDependencyGraph(ctx context.Context, s scope, out io.Writer, r analysis.Report, snapshot rules.Snapshot, kind string, groups []config.Group) error {
 	g := snapshot.Graphs.Packages
-	scopeID := ""
+
+	var (
+		scopeID  string
+		coverage *rules.GroupCoverage
+	)
 
 	switch kind {
 	case graphSymbols:
@@ -199,16 +204,27 @@ func writeDependencyGraph(ctx context.Context, s scope, out io.Writer, r analysi
 		}
 
 		scopeID = groupGraphScope(r.Coverage.Patterns, groups)
+
+		groupCoverage, err := snapshot.Groups.Coverage(ctx)
+		if err != nil {
+			return err
+		}
+
+		coverage = &groupCoverage
 	}
 
 	return s.write(ctx, out, func(w io.Writer) error {
 		switch s.format {
 		case report.FormatDOT:
-			return report.WriteDOT(w, kind, g, r.Status)
+			if err := report.WriteDOT(w, kind, g, r.Status); err != nil || coverage == nil {
+				return err
+			}
+
+			return writeDOTGroupCoverage(w, *coverage)
 		default:
 			return report.WriteJSON(w, dependencyGraphSnapshot{
 				SchemaVersion: 1, Kind: kind, Status: r.Status, Profile: g.Profile(), Scope: scopeID,
-				Nodes: g.Nodes(), Edges: g.Edges(), Issues: r.Issues,
+				Coverage: coverage, Nodes: g.Nodes(), Edges: g.Edges(), Issues: r.Issues,
 			})
 		}
 	})

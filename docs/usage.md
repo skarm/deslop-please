@@ -91,6 +91,8 @@ For example, this `.deslop.json` entry suppresses a finding in a legacy transpor
 - **Owners** group implementation dependencies by the declaration responsible for them. A receiver type owns its concrete methods and fields. This view uses direct references and excludes generated and test references and inferred interface dispatch.
 - **Groups** project package imports onto explicitly configured architecture groups. [Group cycles](rules.md#layer-cycle)
 
+Group snapshots report coverage of selected local production packages. In JSON, `coverage.groupedPackages` is the count assigned to a group, and `coverage.ungroupedPackages` lists the remaining import paths. DOT includes the same information in comments. External packages and local packages loaded only as dependency context are excluded from these counts.
+
 Every variable in `var A, B = Pair()` depends on `Pair`. In an initializer list, each variable depends on its corresponding expression. Constants that reuse a preceding specification retain the dependencies of the reused expressions and type. Separate blank method declarations retain separate graph nodes.
 
 Use `deslop impact --symbol ID` to trace confirmed reverse dependencies. Set `--kind` to `symbols`, `packages`, or `owners` and get node IDs from the corresponding graph. A package ID is its full import path. Keep the root, profile, and package patterns consistent across queries. In JSON, each `dependents[].witness` shows a shortest path from the dependent back to the target. Inspect `limitReached`, `workExhausted`, and `unresolvedRelationshipsObserved` when assessing coverage. Treat these paths as places to investigate for a change. [Architecture review](review.md)
@@ -108,6 +110,8 @@ deslop graph diff --before=before.json --after=after.json
 ```
 
 The report lists added and removed directed dependencies between groups. Each entry shows the importing and imported packages and the source locations retained by its snapshot. Added dependencies use the later snapshot. Removed dependencies use the earlier one. A dependency present on both sides stays out of the report even if the imports supporting it moved or changed.
+
+The diff also reports group coverage before and after the change. It shows which import paths were added to or removed from the ungrouped list, even when the dependencies between groups stay the same. In JSON, read `coverage.before`, `coverage.after`, and `coverage.ungroupedChanges`. Snapshots created before group coverage was recorded can still be compared for dependencies. The ungrouped list comparison requires coverage in both snapshots.
 
 Use `--format=json` for structured `added` and `removed` lists and `--output=FILE` to save the result. Each edge preserves the snapshot's `count`, `sites`, and `sitesTruncated` fields. The command accepts JSON group snapshots up to 16 MiB each and exits with code 0 after a successful comparison.
 

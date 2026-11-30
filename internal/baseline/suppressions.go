@@ -181,7 +181,8 @@ func applySuppression(finding *analysis.Finding, policies []suppressionSelector,
 func (s suppressionSelector) matches(finding *analysis.Finding) bool {
 	return s.Fingerprint != "" && s.Fingerprint == finding.Fingerprint ||
 		s.Subject != "" && s.Subject == finding.Subject ||
-		s.Path != "" && finding.Location != nil && s.path.Match(finding.Location.Path)
+		s.Path != "" && (finding.Location != nil && s.path.Match(finding.Location.Path) ||
+			finding.LegacySuppressionPath != "" && s.path.Match(finding.LegacySuppressionPath))
 }
 
 func suppressionAudit(other []auditDecision, winner, firstExpired *auditDecision, matched int) *analysis.SuppressionAudit {

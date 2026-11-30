@@ -167,7 +167,10 @@ func graphRules(ctx context.Context, id string, packages, owners *graph.Graph, g
 			return nil, nil, false, errors.New("layer cycle requires package and group graphs in the same build profile")
 		}
 
-		findings, err = layerCycles(ctx, groups)
+		keepPreviousPath := slices.ContainsFunc(cfg.Suppressions, func(s config.Suppression) bool {
+			return s.Rule == ruleLayerCycle && s.Path != ""
+		})
+		findings, err = layerCycles(ctx, groups, keepPreviousPath)
 	case ruleCrossLayerAccess:
 		options, err := parseBoundaryOptions(data)
 		if err != nil {
@@ -419,13 +422,23 @@ func confirmedLocalGraph(ctx context.Context, source *graph.Graph, include func(
 	return builder.Build(ctx)
 }
 
+type cycleWitness struct {
+	path               []string
+	previousPath       []string
+	anchorPackagePairs int
+}
+
 func cycleFinding(ctx context.Context, g *graph.Graph, members []string, scope, message string, category analysis.Category) (analysis.Finding, error) {
 	path, err := g.Cycle(ctx, members)
 	if err != nil {
 		return analysis.Finding{}, err
 	}
 
-	if len(path) < 2 {
+	return cycleFindingWithWitness(ctx, g, members, scope, message, category, cycleWitness{path: path})
+}
+
+func cycleFindingWithWitness(ctx context.Context, g *graph.Graph, members []string, scope, message string, category analysis.Category, witness cycleWitness) (analysis.Finding, error) {
+	if len(witness.path) < 2 {
 		return analysis.Finding{}, errors.New("confirmed cyclic component has no witness")
 	}
 
@@ -434,7 +447,7 @@ func cycleFinding(ctx context.Context, g *graph.Graph, members []string, scope, 
 	finding := analysis.Finding{
 		Subject: members[0], Identity: scope, Message: message, Category: category, Confidence: analysis.Direct,
 		Metrics: map[string]float64{
-			analysis.MetricCycleMembers: float64(len(members)), analysis.MetricCycleWitnessLength: float64(len(path) - 1),
+			analysis.MetricCycleMembers: float64(len(members)), analysis.MetricCycleWitnessLength: float64(len(witness.path) - 1),
 		},
 		Comparison: &analysis.Comparison{Version: analysis.ComparisonVersion, Complete: true},
 	}
@@ -487,21 +500,55 @@ func cycleFinding(ctx context.Context, g *graph.Graph, members []string, scope, 
 
 	finding.Metrics[analysis.MetricCycleRelationships] = float64(relationshipCount)
 
-	addCycleWitness(&finding, g, scope, path)
+	if witness.anchorPackagePairs > 0 {
+		finding.Metrics[analysis.MetricCycleAnchorPackagePairs] = float64(witness.anchorPackagePairs)
+	}
+
+	finding.LegacySuppressionPath = legacyCycleSuppressionPath(g, scope, witness, finding.Evidence)
+
+	addCycleWitness(&finding, g, scope, witness)
 
 	if finding.Location == nil {
-		for _, evidence := range finding.Evidence {
-			if evidence.Location != nil {
-				finding.Location = evidence.Location
-				break
-			}
-		}
+		finding.Location = firstLocatedEvidence(finding.Evidence)
 	}
 
 	return finding, ctx.Err()
 }
 
-func addCycleWitness(finding *analysis.Finding, g *graph.Graph, scope string, path []string) {
+func legacyCycleSuppressionPath(g *graph.Graph, scope string, witness cycleWitness, componentEvidence []analysis.Evidence) string {
+	if len(witness.previousPath) == 0 || slices.Equal(witness.previousPath, witness.path) {
+		return ""
+	}
+
+	var previous analysis.Finding
+
+	addCycleWitness(&previous, g, scope, cycleWitness{path: witness.previousPath})
+
+	location := previous.Location
+	if location == nil {
+		location = firstLocatedEvidence(componentEvidence)
+	}
+
+	if location == nil {
+		return ""
+	}
+
+	return location.Path
+}
+
+func firstLocatedEvidence(evidence []analysis.Evidence) *analysis.Location {
+	for _, entry := range evidence {
+		if entry.Location != nil {
+			return entry.Location
+		}
+	}
+
+	return nil
+}
+
+func addCycleWitness(finding *analysis.Finding, g *graph.Graph, scope string, witness cycleWitness) {
+	path := witness.path
+
 	shownSteps := min(len(path)-1, maxRelationshipEvidence)
 	for i := range shownSteps {
 		for _, edge := range g.Outgoing(path[i]) {
@@ -517,6 +564,10 @@ func addCycleWitness(finding *analysis.Finding, g *graph.Graph, scope string, pa
 			}
 
 			evidence.Reason = "Witness step " + strconv.Itoa(i+1) + " of " + strconv.Itoa(len(path)-1) + " from " + path[i] + " to " + path[i+1]
+			if i == 0 && witness.anchorPackagePairs > 0 {
+				evidence.Reason += " · " + strconv.Itoa(witness.anchorPackagePairs) + " package pair(s)"
+			}
+
 			addLocatedEvidence(finding, evidence)
 
 			break

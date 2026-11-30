@@ -1,6 +1,7 @@
 package graph
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"slices"
@@ -384,15 +385,46 @@ func (g *Graph) Cycle(ctx context.Context, members []string) ([]string, error) {
 			continue
 		}
 
-		path, err := g.shortestPath(ctx, link.node, first, 0, allowed)
-		if err != nil || path == nil {
-			return nil, err
-		}
-
-		return append([]string{g.nodes[first].ID}, path...), nil
+		return g.closeCycle(ctx, first, link.node, allowed)
 	}
 
 	return nil, ctx.Err()
+}
+
+// CycleThrough starts with the given edge and takes the shortest return path
+// within members. Each endpoint must be in the component.
+func (g *Graph) CycleThrough(ctx context.Context, members []string, from, to string) ([]string, error) {
+	allowed, err := g.memberIndices(ctx, members)
+	if err != nil {
+		return nil, err
+	}
+
+	source, foundSource := g.ids[from]
+	target, foundTarget := g.ids[to]
+	_, sourceInside := allowed[source]
+	_, targetInside := allowed[target]
+
+	if !foundSource || !foundTarget || !sourceInside || !targetInside {
+		return nil, errors.New("graph cycle edge is outside the component")
+	}
+
+	_, hasEdge := slices.BinarySearchFunc(g.out[source], target, func(link arc, node int) int {
+		return cmp.Compare(link.node, node)
+	})
+	if !hasEdge {
+		return nil, errors.New("graph cycle edge is missing")
+	}
+
+	return g.closeCycle(ctx, source, target, allowed)
+}
+
+func (g *Graph) closeCycle(ctx context.Context, source, target int, allowed map[int]struct{}) ([]string, error) {
+	path, err := g.shortestPath(ctx, target, source, 0, allowed)
+	if err != nil || path == nil {
+		return nil, err
+	}
+
+	return append([]string{g.nodes[source].ID}, path...), nil
 }
 
 func (g *Graph) memberIndices(ctx context.Context, members []string) (map[int]struct{}, error) {

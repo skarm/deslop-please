@@ -32,6 +32,8 @@ The upstream profile checks strongly connected components of at least two owners
 
 Projects direct package imports onto explicitly configured `groups`. Imports within one group are omitted. A cycle between groups can exist even when individual package imports are acyclic. A finding contains the participating groups and the package imports that support the cycle. A package can match at most one configured group. Without groups this rule is skipped.
 
+The displayed cycle starts with the group edge supported by the fewest distinct directed package pairs, breaking ties by group IDs. It then follows the shortest return path. Each step identifies a contributing package import and includes its source location when available. The first step's pair count is available as `metrics.witnessAnchorPackagePairs` in JSON. Baseline comparison still uses the entire cyclic component and its observed import relationships. Path suppressions can match either the displayed location or the location selected by the previous witness order.
+
 ### cross-layer-access
 
 Checks direct imports against explicit `boundaries` between groups. Denials take precedence. An explicit `allow` list permits only the named destination groups, so `allow: []` disallows all crossings to other matched groups. The `unmatched` setting controls selected packages with no group membership and supports `allow` (the default), `warn`, or `error`.

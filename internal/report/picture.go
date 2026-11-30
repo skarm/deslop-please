@@ -70,6 +70,10 @@ func cyclePicture(f analysis.Finding) string {
 
 		fmt.Fprintf(&out, "  %s %s → %s", branch, bounded(from), bounded(to))
 
+		if pairs := int(f.Metrics[analysis.MetricCycleAnchorPackagePairs]); i == 0 && pairs > 0 {
+			fmt.Fprintf(&out, " · %d package pair(s)", pairs)
+		}
+
 		if e.Location != nil {
 			fmt.Fprintf(&out, " · %s:%d:%d", bounded(e.Location.Path), e.Location.Line, e.Location.Column)
 		}

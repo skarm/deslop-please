@@ -18,11 +18,12 @@ import (
 )
 
 type groupGraphDiff struct {
-	SchemaVersion int          `json:"schemaVersion"`
-	Kind          string       `json:"kind"`
-	Profile       string       `json:"profile"`
-	Added         []graph.Edge `json:"added"`
-	Removed       []graph.Edge `json:"removed"`
+	SchemaVersion int                `json:"schemaVersion"`
+	Kind          string             `json:"kind"`
+	Profile       string             `json:"profile"`
+	Added         []graph.Edge       `json:"added"`
+	Removed       []graph.Edge       `json:"removed"`
+	Coverage      *groupCoverageDiff `json:"coverage,omitempty"`
 }
 
 func graphDiffCommand(ctx context.Context, args []string, out io.Writer) (int, error) {
@@ -97,6 +98,7 @@ func compareGroupGraphs(ctx context.Context, before, after string) (groupGraphDi
 		Profile:       base.Profile,
 		Added:         newGroupEdges(current.Edges, baseKeys),
 		Removed:       newGroupEdges(base.Edges, currentKeys),
+		Coverage:      diffGroupCoverage(base.Coverage, current.Coverage),
 	}, ctx.Err()
 }
 
@@ -155,6 +157,10 @@ func readGroupGraph(ctx context.Context, path string) (dependencyGraphSnapshot, 
 
 	if snapshot.Scope != "" && !analysis.ValidFingerprint(snapshot.Scope) {
 		return snapshot, nil, errors.New("group graph snapshot has an invalid scope fingerprint")
+	}
+
+	if err := validateGroupCoverage(snapshot.Coverage); err != nil {
+		return snapshot, nil, err
 	}
 
 	keys, err := groupGraphEdgeKeys(ctx, snapshot)
@@ -258,6 +264,8 @@ func (d groupGraphDiff) writeText(w io.Writer) error {
 			}
 		}
 	}
+
+	d.Coverage.writeText(printf)
 
 	return err
 }

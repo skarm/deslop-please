@@ -179,6 +179,8 @@ type Finding struct {
 	Suppression       string             `json:"suppression,omitempty"`
 	SuppressionReason string             `json:"suppressionReason,omitempty"`
 	SuppressionAudit  *SuppressionAudit  `json:"suppressionAudit,omitempty"`
+	// LegacySuppressionPath preserves path selectors when a rule changes its displayed location.
+	LegacySuppressionPath string `json:"-"`
 }
 
 // Inventory conventions for navigation-depth reports.
@@ -189,15 +191,16 @@ const (
 
 // Metric keys shared by rule producers and text rendering.
 const (
-	MetricCycleMembers       = "members"
-	MetricCycleRelationships = "relationships"
-	MetricCycleWitnessLength = "witnessLength"
-	MetricFieldAccesses      = "accesses"
-	MetricFieldOwners        = "owners"
-	MetricDepthShown         = "shown"
-	MetricDepthHidden        = "hidden"
-	MetricDepthWidest        = "widest"
-	MetricDepthThreshold     = "threshold"
+	MetricCycleAnchorPackagePairs = "witnessAnchorPackagePairs"
+	MetricCycleMembers            = "members"
+	MetricCycleRelationships      = "relationships"
+	MetricCycleWitnessLength      = "witnessLength"
+	MetricFieldAccesses           = "accesses"
+	MetricFieldOwners             = "owners"
+	MetricDepthShown              = "shown"
+	MetricDepthHidden             = "hidden"
+	MetricDepthWidest             = "widest"
+	MetricDepthThreshold          = "threshold"
 )
 
 // Item is an inventory record produced by a rule.

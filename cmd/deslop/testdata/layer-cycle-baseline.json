@@ -1,0 +1,33 @@
+{
+  "schemaVersion": 1,
+  "entries": [
+    {
+      "ruleId": "layer-cycle",
+      "fingerprint": "14c307afc766b1be29c0f1f845a8354c453c625d50e7da78832b3c0f6f857443",
+      "comparableEvidence": {
+        "version": 1,
+        "keys": [
+          "01f13c83497c99b9cb4eca1922b8b57cf5489c9be1a6af3186b1545760fada39",
+          "02af85624651101cc3fb1e7352fa4938a61a6c7727170cdc3be4218aa318e7ac",
+          "1c3af9c8b3bc21ed817ec3e9bb14c5c3e3ab5f5a582eb55cbbed32b6699daf0e",
+          "48ba6019de263eaa69f3ae3fdcfe7ebfaadb2141b878818cc582580e62edff89",
+          "4c4048177cff901f12e796a02f0d2322b1365ccf01f45fdbf22b223273e518d6",
+          "504b06d924e7ad1234e8876bf68c652efb5c78db7c0b438b882b135d9edc1ef1",
+          "5e2bbe73c410c7982a768667ccd2b25b2a4ba2a9809d6828cea20deab64afd33",
+          "73b63d0f9950ad11ae2558368d1de4b0882ee02af9b0307ab776eee660060c55",
+          "79001224065d4229f71c7bc1205dbe55d554d902c7bde6817e86a232f405be95",
+          "793a4e7c437ccd4e4ff9bc78475a58b2563a5411edca696eb3b6c3397919800e",
+          "7b23f5fcd7f644dd2cb662c20c4c9a796faa436daae636ace361308d4502447d",
+          "7c6da373593528fc8875bbcabcbd4e4c59bd7a70dc8de98ebb830c5b4aad0a30",
+          "a15f6d3e02cfdf8d2500444ffea7072a21951ae89fec12cf74200f1679beadb8",
+          "a878f60552935f33345c6161c8c0228ca3a7d1369c6fa8a0fed6d0e20bd2ba4a",
+          "c81b68abf1cbcc9d5b979a6e897da07cdd25b875169ec57c419db35e93f320d5",
+          "d42fa0901913c2d528fd7b108c78b60a669b80070eafde654f9b43e9a604c884",
+          "f4f40c15761d8093ce77e45220f27498798435630dee293b7a714f0fc88b307c",
+          "f73dd3f1a5668a3e2e862fbd008eb521ea353e74845bec1a426662d2f5837395"
+        ],
+        "complete": true
+      }
+    }
+  ]
+}

@@ -43,9 +43,16 @@ func matchGroup(importPath string, groups []config.Group) (string, error) {
 // GroupContext holds configured package membership and its projection from the
 // same immutable package graph.
 type GroupContext struct {
-	packages   *graph.Graph
-	projection *graph.Graph
-	membership map[string]string
+	packages    *graph.Graph
+	projection  *graph.Graph
+	membership  map[string]string
+	importPairs map[[2]string]int
+}
+
+// GroupCoverage describes group membership among selected local production packages.
+type GroupCoverage struct {
+	GroupedPackages   int      `json:"groupedPackages"`
+	UngroupedPackages []string `json:"ungroupedPackages"`
 }
 
 // Graph returns the projected import graph when groups are configured.
@@ -55,6 +62,29 @@ func (g *GroupContext) Graph() *graph.Graph {
 	}
 
 	return g.projection
+}
+
+// Coverage counts selected production packages using the membership of the group graph.
+func (g *GroupContext) Coverage(ctx context.Context) (GroupCoverage, error) {
+	coverage := GroupCoverage{UngroupedPackages: []string{}}
+
+	for _, node := range g.packages.Nodes() {
+		if err := ctx.Err(); err != nil {
+			return GroupCoverage{}, err
+		}
+
+		if node.External || node.ContextOnly {
+			continue
+		}
+
+		if _, grouped := g.membership[node.ID]; grouped {
+			coverage.GroupedPackages++
+		} else {
+			coverage.UngroupedPackages = append(coverage.UngroupedPackages, node.ID)
+		}
+	}
+
+	return coverage, ctx.Err()
 }
 
 // UnmatchedSelectors reports configured selectors with no member in the package
@@ -141,6 +171,8 @@ func BuildGroups(ctx context.Context, packages *graph.Graph, cfg config.Config) 
 		}
 	}
 
+	importPairs := make(map[[2]string]int)
+
 	for _, edge := range packages.Edges() {
 		if err := ctx.Err(); err != nil {
 			return nil, err
@@ -154,6 +186,9 @@ func BuildGroups(ctx context.Context, packages *graph.Graph, cfg config.Config) 
 		if err := mergeProjectedEdge(builder, edge, from, to); err != nil {
 			return nil, err
 		}
+
+		// The package graph has one direct import edge per ordered package pair.
+		importPairs[[2]string{from, to}]++
 	}
 
 	projection, err := builder.Build(ctx)
@@ -161,14 +196,14 @@ func BuildGroups(ctx context.Context, packages *graph.Graph, cfg config.Config) 
 		return nil, err
 	}
 
-	return &GroupContext{packages: packages, projection: projection, membership: resolved}, nil
+	return &GroupContext{packages: packages, projection: projection, membership: resolved, importPairs: importPairs}, nil
 }
 
 func packageImport(edge graph.Edge) bool {
 	return edge.Kind == index.EdgeImport && edge.Certainty == graph.Direct
 }
 
-func layerCycles(ctx context.Context, grouping *GroupContext) ([]analysis.Finding, error) {
+func layerCycles(ctx context.Context, grouping *GroupContext, keepPreviousPath bool) ([]analysis.Finding, error) {
 	groups := grouping.projection
 
 	components, err := groups.StronglyConnected(ctx)
@@ -185,7 +220,19 @@ func layerCycles(ctx context.Context, grouping *GroupContext) ([]analysis.Findin
 			continue
 		}
 
-		finding, err := cycleFinding(ctx, groups, members, "group", "Import dependencies among configured architecture groups form a cycle", analysis.Fact)
+		witness, err := grouping.layerCycleWitness(ctx, members)
+		if err != nil {
+			return nil, err
+		}
+
+		if keepPreviousPath {
+			witness.previousPath, err = groups.Cycle(ctx, members)
+			if err != nil {
+				return nil, err
+			}
+		}
+
+		finding, err := cycleFindingWithWitness(ctx, groups, members, "group", "Import dependencies among configured architecture groups form a cycle", analysis.Fact, witness)
 		if err != nil {
 			return nil, err
 		}
@@ -202,6 +249,36 @@ func layerCycles(ctx context.Context, grouping *GroupContext) ([]analysis.Findin
 	})
 
 	return findings, err
+}
+
+func (g *GroupContext) layerCycleWitness(ctx context.Context, members []string) (cycleWitness, error) {
+	inside := make(map[string]bool, len(members))
+	for _, member := range members {
+		inside[member] = true
+	}
+
+	var (
+		anchor [2]string
+		fewest int
+	)
+
+	// Both members and outgoing edges are already sorted by ID.
+	for _, from := range members {
+		for _, edge := range g.projection.Outgoing(from) {
+			if err := ctx.Err(); err != nil {
+				return cycleWitness{}, err
+			}
+
+			pair := [2]string{from, edge.To}
+			if count := g.importPairs[pair]; inside[edge.To] && count > 0 && (fewest == 0 || count < fewest) {
+				anchor, fewest = pair, count
+			}
+		}
+	}
+
+	path, err := g.projection.CycleThrough(ctx, members, anchor[0], anchor[1])
+
+	return cycleWitness{path: path, anchorPackagePairs: fewest}, err
 }
 
 type boundaryVisit struct {
