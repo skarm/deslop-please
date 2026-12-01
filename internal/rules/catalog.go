@@ -39,6 +39,7 @@ const (
 
 const (
 	ruleAPILeak               = "api-leak"
+	ruleBranchRepetition      = "branch-repetition"
 	ruleCallerWorkflow        = "caller-workflow"
 	ruleConjoinedFunctions    = "conjoined-functions"
 	ruleCrossLayerAccess      = "cross-layer-access"
@@ -54,6 +55,7 @@ const (
 	ruleLongFile              = "long-file"
 	ruleLowCohesion           = "low-cohesion"
 	ruleModuleCycle           = "module-cycle"
+	ruleNearRepetition        = "near-repetition"
 	ruleOverAbstraction       = "over-abstraction"
 	ruleOverexposure          = "overexposure"
 	rulePassThrough           = "pass-through"
@@ -90,6 +92,11 @@ func catalog(yield func(ruleDefinition) bool) {
 			categories:  [2]string{string(analysis.Fact), string(analysis.Candidate)},
 			explanation: "Requires an exported API and resolved types. Configure forbiddenPackages or forbiddenGroups for policy findings. Set accessorCandidates to collect advisory candidates for direct mutable field accessors.",
 			validate:    validateEncapsulationOptions, run: runEncapsulation,
+		},
+		{
+			ID: ruleBranchRepetition, Version: "1", Available: true, Mode: modeDiagnostic, Severity: analysis.Info, Summary: "Find repeated typed statements in sibling branches.",
+			explanation: "Compares typed statement windows in alternatives of one if chain, switch, or type switch. Statement limits and search budgets follow the repetition options.",
+			validate:    validateRepetitionOptions, run: runBranchRepetition,
 		},
 		{
 			ID: ruleCallerWorkflow, Version: "1", Available: true, Mode: modeInventory, Summary: "Record repeated sequences of directly resolved calls.",
@@ -176,6 +183,11 @@ func catalog(yield func(ruleDefinition) bool) {
 			categories: [2]string{string(analysis.Fact)}, requires: [3]string{analysis.CapabilityObservedImports},
 			explanation: "Requires the package import graph. Go import cycles are build errors and keep the report partial. The profile option accepts go or upstream. The upstream profile projects resolved symbol references onto sibling package paths within the same module. A narrow scan selects which cycles to report and preserves the surrounding production context.",
 			validate:    validateGraphOptions, run: runRelationships,
+		},
+		{
+			ID: ruleNearRepetition, Version: "1", Available: true, Mode: modeDiagnostic, Severity: analysis.Info, Summary: "Find repeated typed statements with one additional call.",
+			explanation: "Compares sequences of 5 to 20 typed statements in independent functions. One fragment has a directly resolved, standalone call in the middle. maxVariants and maxPairs bound the search.",
+			validate:    validateNearRepetitionOptions, run: runNearRepetition,
 		},
 		{
 			ID: ruleOverAbstraction, Version: "1", Available: true, Default: true, Mode: modeInventory, Summary: "Measure directly observed delegation chains.",
@@ -374,5 +386,10 @@ func ValidateGroupOptions(cfg config.Config) error {
 
 func validateRepetitionOptions(_ string, data jsontext.Value) error {
 	_, err := repetitionOptions(data)
+	return err
+}
+
+func validateNearRepetitionOptions(_ string, data jsontext.Value) error {
+	_, err := parseNearRepetitionOptions(data)
 	return err
 }

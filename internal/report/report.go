@@ -215,7 +215,13 @@ func writeTextFinding(printf func(string, ...any), f analysis.Finding) {
 			continue
 		}
 
-		printf("  %s%s %s", prefix(e.Location), SafeText(e.Kind), SafeText(e.Target))
+		printf("  %s", prefix(e.Location))
+
+		if e.Order > 0 {
+			printf("[%d] ", e.Order)
+		}
+
+		printf("%s %s", SafeText(e.Kind), SafeText(e.Target))
 
 		if e.Scope != "" {
 			printf(" [%s]", SafeText(e.Scope))
@@ -238,7 +244,12 @@ func prefix(pos *analysis.Location) string {
 		return ""
 	}
 
-	return SafeText(pos.Path) + ":" + strconv.Itoa(pos.Line) + ":" + strconv.Itoa(pos.Column) + ": "
+	start := SafeText(pos.Path) + ":" + strconv.Itoa(pos.Line) + ":" + strconv.Itoa(pos.Column) + ": "
+	if pos.EndLine > 0 {
+		return start + "(ends at " + strconv.Itoa(pos.EndLine) + ":" + strconv.Itoa(pos.EndColumn) + ") "
+	}
+
+	return start
 }
 
 // SafeText replaces control characters and bidirectional formatting marks in

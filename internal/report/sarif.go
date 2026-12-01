@@ -30,6 +30,8 @@ type sarifLocation struct {
 		Region struct {
 			StartLine   int `json:"startLine"`
 			StartColumn int `json:"startColumn"`
+			EndLine     int `json:"endLine,omitempty"`
+			EndColumn   int `json:"endColumn,omitempty"`
 		} `json:"region"`
 	} `json:"physicalLocation"`
 }
@@ -210,6 +212,8 @@ func toSARIFLocation(loc analysis.Location, id int) sarifLocation {
 	result.Physical.Artifact.URI = strings.Join(p, "/")
 	result.Physical.Region.StartLine = loc.Line
 	result.Physical.Region.StartColumn = loc.Column
+	result.Physical.Region.EndLine = loc.EndLine
+	result.Physical.Region.EndColumn = loc.EndColumn
 
 	return result
 }

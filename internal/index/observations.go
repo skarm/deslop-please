@@ -84,13 +84,19 @@ func (b *builder) observations(file *ast.File) {
 
 		switch n := node.(type) {
 		case *ast.CallExpr:
-			b.observeLiteralArguments(b.decisionOwner(n, stack), n)
+			b.observeCall(n, stack)
 		case *ast.BinaryExpr:
 			b.observePredicate(b.decisionOwner(n, stack), n)
 		case *ast.Field:
 			b.observeTags(b.decisionOwner(n, stack), n)
 		case *ast.BlockStmt:
 			b.observeBlock(block, b.enclosing(stack), n, stack, bindingRoles)
+		case *ast.IfStmt:
+			b.observeBranches(block, ifBranchBodies(n, stack), stack, bindingRoles)
+		case *ast.SwitchStmt:
+			b.observeBranches(block, caseBodies(n.Body), stack, bindingRoles)
+		case *ast.TypeSwitchStmt:
+			b.observeBranches(block, caseBodies(n.Body), stack, bindingRoles)
 		}
 
 		return true
@@ -142,13 +148,40 @@ func (b *builder) predicateDigest(expr ast.Expr) string {
 	return b.resolve(c)
 }
 
-func (b *builder) observeLiteralArguments(owner string, n *ast.CallExpr) {
-	info := b.pkg.Raw.TypesInfo
-
+func (b *builder) observeCall(n *ast.CallExpr, stack []ast.Node) {
 	call, _ := b.callTarget(n)
 	if call.Certainty != analysis.Direct || call.Target == "" {
 		return
 	}
+
+	if b.Symbols[call.Target].Kind != SymbolClosure && isStatementCall(stack) {
+		if b.StatementCalls == nil {
+			b.StatementCalls = make(map[*ast.CallExpr]string)
+		}
+
+		b.StatementCalls[n] = call.Target
+	}
+
+	b.observeLiteralArguments(b.decisionOwner(n, stack), n, call)
+}
+
+func isStatementCall(stack []ast.Node) bool {
+	for _, ancestor := range slices.Backward(stack) {
+		switch ancestor.(type) {
+		case *ast.ParenExpr:
+			continue
+		case *ast.ExprStmt:
+			return true
+		default:
+			return false
+		}
+	}
+
+	return false
+}
+
+func (b *builder) observeLiteralArguments(owner string, n *ast.CallExpr, call Call) {
+	info := b.pkg.Raw.TypesInfo
 
 	signature, _ := info.TypeOf(n.Fun).(*types.Signature)
 	if signature == nil {
@@ -272,6 +305,16 @@ func (b *builder) observeBlock(block Block, owner string, n *ast.BlockStmt, stac
 		return
 	}
 
+	block = bindBlock(block, owner, stack, bindingRoles)
+
+	block.Statements = withoutEmptyStatements(n.List)
+	if len(block.Statements) != 0 {
+		block.Workflows = b.workflowSequences(n.List, block.Info, block.ObjectID)
+		b.Blocks = append(b.Blocks, block)
+	}
+}
+
+func bindBlock(block Block, owner string, stack []ast.Node, bindingRoles map[string]map[types.Object]string) Block {
 	roles, known := bindingRoles[owner]
 	if !known {
 		roles = formalRoles(block.Info, stack)
@@ -280,15 +323,89 @@ func (b *builder) observeBlock(block Block, owner string, n *ast.BlockStmt, stac
 
 	block.Owner, block.Roles = owner, roles
 
-	for _, statement := range n.List {
-		if _, empty := statement.(*ast.EmptyStmt); !empty {
-			block.Statements = append(block.Statements, statement)
+	return block
+}
+
+func withoutEmptyStatements(statements []ast.Stmt) []ast.Stmt {
+	empty := func(stmt ast.Stmt) bool {
+		_, ok := stmt.(*ast.EmptyStmt)
+		return ok
+	}
+
+	if !slices.ContainsFunc(statements, empty) {
+		return statements
+	}
+
+	return slices.DeleteFunc(slices.Clone(statements), empty)
+}
+
+func ifBranchBodies(node *ast.IfStmt, stack []ast.Node) [][]ast.Stmt {
+	if node.Else == nil {
+		return nil
+	}
+
+	if len(stack) != 0 {
+		if parent, ok := stack[len(stack)-1].(*ast.IfStmt); ok && parent.Else == node {
+			// The first if accounts for the complete else-if chain.
+			return nil
 		}
 	}
 
-	if len(block.Statements) != 0 {
-		block.Workflows = b.workflowSequences(n.List, block.Info, block.ObjectID)
-		b.Blocks = append(b.Blocks, block)
+	var bodies [][]ast.Stmt
+
+	for node != nil {
+		bodies = append(bodies, node.Body.List)
+
+		switch alternate := node.Else.(type) {
+		case *ast.IfStmt:
+			node = alternate
+		case *ast.BlockStmt:
+			return append(bodies, alternate.List)
+		default:
+			return bodies
+		}
+	}
+
+	return bodies
+}
+
+func caseBodies(body *ast.BlockStmt) [][]ast.Stmt {
+	if len(body.List) < 2 {
+		return nil
+	}
+
+	bodies := make([][]ast.Stmt, 0, len(body.List))
+	for _, stmt := range body.List {
+		if clause, ok := stmt.(*ast.CaseClause); ok {
+			bodies = append(bodies, clause.Body)
+		}
+	}
+
+	return bodies
+}
+
+func (b *builder) observeBranches(block Block, bodies [][]ast.Stmt, stack []ast.Node, bindingRoles map[string]map[types.Object]string) {
+	if len(bodies) < 2 {
+		return
+	}
+
+	owner := b.enclosing(stack)
+	if _, ok := b.Functions[owner]; !ok {
+		return
+	}
+
+	block = bindBlock(block, owner, stack, bindingRoles)
+
+	branches := make([]Block, 0, len(bodies))
+	for _, body := range bodies {
+		block.Statements = withoutEmptyStatements(body)
+		if len(block.Statements) != 0 {
+			branches = append(branches, block)
+		}
+	}
+
+	if len(branches) > 1 {
+		b.BranchGroups = append(b.BranchGroups, branches)
 	}
 }
 

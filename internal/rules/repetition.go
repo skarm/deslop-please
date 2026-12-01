@@ -27,10 +27,13 @@ type cloneOptions struct {
 	MaxComparisons         int `json:"maxComparisons,omitempty"`
 }
 
+const (
+	minCloneStatements = 5
+	maxCloneStatements = 20
+)
+
 func repetitionOptions(data jsontext.Value) (cloneOptions, error) {
 	const (
-		minCloneStatements      = 5
-		maxCloneStatements      = 20
 		maxCloneWindowsPerOwner = 10_000
 		maxCloneOccurrences     = 128
 		maxCloneComparisons     = 500_000
@@ -105,19 +108,24 @@ func findClones(ctx context.Context, i *index.Index, opts cloneOptions, hash fun
 		}
 
 		accepted, owners, pending := distinctCloneOccurrences(i, group, blocked)
-
 		if len(owners) < 2 {
 			continue
 		}
 
 		maps.Copy(blocked, pending)
 
-		var evidence []analysis.Evidence
+		shown := shownCloneSites(i, accepted, opts.MaxOccurrencesPerGroup)
+		evidence := make([]analysis.Evidence, 0, len(shown))
 
-		for _, site := range accepted[:min(len(accepted), opts.MaxOccurrencesPerGroup)] {
+		related := make([]analysis.Location, 0, len(shown)-1)
+		for ordinal, site := range shown {
 			block := i.Blocks[site.block]
-			where := block.Location(block.Statements[site.start].Pos())
+			where := cloneRange(block, site.start, site.end)
+
 			evidence = append(evidence, analysis.Evidence{Kind: "typed-sequence", Subject: block.Owner, Location: &where, Certainty: analysis.Direct})
+			if ordinal > 0 {
+				related = append(related, where)
+			}
 		}
 
 		first := accepted[0]
@@ -137,11 +145,41 @@ func findClones(ctx context.Context, i *index.Index, opts cloneOptions, hash fun
 			Message:    "Independent functions contain structurally equivalent typed statement sequences.",
 			Hypothesis: "Check whether the sequences would change together before sharing an implementation.",
 			Metrics:    map[string]float64{"statements": float64(first.end - first.start), "occurrences": float64(len(accepted))},
-			Evidence:   evidence, Comparison: &analysis.Comparison{Version: analysis.ComparisonVersion, Complete: true, Keys: comparison},
+			Evidence:   evidence, Related: related,
+			Comparison: &analysis.Comparison{Version: analysis.ComparisonVersion, Complete: true, Keys: comparison},
 		})
 	}
 
 	return findings, nil
+}
+
+func cloneRange(block index.Block, start, end int) analysis.Location {
+	location := block.Location(block.Statements[start].Pos())
+	last := block.Location(block.Statements[end-1].End())
+	location.EndLine, location.EndColumn = last.Line, last.Column
+
+	return location
+}
+
+func shownCloneSites(i *index.Index, accepted []cloneOccurrence, limit int) []cloneOccurrence {
+	shown := accepted[:min(len(accepted), limit)]
+	if len(shown) == len(accepted) {
+		return shown
+	}
+
+	first := callerOwner(i, i.Blocks[shown[0].block].Owner)
+	isAnotherOwner := func(site cloneOccurrence) bool {
+		return callerOwner(i, i.Blocks[site.block].Owner) != first
+	}
+
+	if slices.ContainsFunc(shown, isAnotherOwner) {
+		return shown
+	}
+
+	// Keep the primary location and include a site that proves independence.
+	other := slices.IndexFunc(accepted[len(shown):], isAnotherOwner)
+
+	return append(slices.Clone(shown[:len(shown)-1]), accepted[len(shown)+other])
 }
 
 func cloneBuckets(ctx context.Context, i *index.Index, opts cloneOptions, hash func([]byte) string) (map[string]cloneBucket, []string, error) {
@@ -150,10 +188,7 @@ func cloneBuckets(ctx context.Context, i *index.Index, opts cloneOptions, hash f
 
 	var order []string
 
-	encoder := cloneEncoder{
-		renamed: make(map[types.Object]localSpelling), typeNames: make(map[types.Type]string),
-		literals: make(map[cloneLiteral]string),
-	}
+	encoder := newCloneEncoder()
 
 	total := 0
 
@@ -229,10 +264,7 @@ func verifyCloneBuckets(ctx context.Context, i *index.Index, opts cloneOptions, 
 
 	var groups []cloneGroup
 
-	encoder := cloneEncoder{
-		renamed: make(map[types.Object]localSpelling), typeNames: make(map[types.Type]string),
-		literals: make(map[cloneLiteral]string),
-	}
+	encoder := newCloneEncoder()
 
 	for _, key := range order {
 		if err := ctx.Err(); err != nil {
@@ -391,6 +423,13 @@ type cloneEncoder struct {
 	renamed   map[types.Object]localSpelling
 	typeNames map[types.Type]string
 	literals  map[cloneLiteral]string
+}
+
+func newCloneEncoder() cloneEncoder {
+	return cloneEncoder{
+		renamed: make(map[types.Object]localSpelling), typeNames: make(map[types.Type]string),
+		literals: make(map[cloneLiteral]string),
+	}
 }
 
 func (e *cloneEncoder) encode(block index.Block, statements []ast.Stmt) (bool, error) {

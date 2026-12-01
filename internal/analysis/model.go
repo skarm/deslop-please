@@ -65,12 +65,14 @@ const (
 	Failed   Status = "failed"
 )
 
-// Location records a physical file position. Lines and Unicode code point
-// columns are one-based.
+// Location records a physical file position and optionally an exclusive end.
+// Lines and Unicode code point columns are one-based.
 type Location struct {
-	Path   string `json:"path" yaml:"path"`
-	Line   int    `json:"line" yaml:"line"`
-	Column int    `json:"column" yaml:"column"`
+	Path      string `json:"path" yaml:"path"`
+	Line      int    `json:"line" yaml:"line"`
+	Column    int    `json:"column" yaml:"column"`
+	EndLine   int    `json:"endLine,omitempty" yaml:"endLine,omitempty"`
+	EndColumn int    `json:"endColumn,omitempty" yaml:"endColumn,omitempty"`
 }
 
 // Evidence identifies an observation supporting a finding or inventory record.
@@ -485,5 +487,6 @@ func location(l *Location) Location {
 }
 
 func compareLocation(a, b Location) int {
-	return cmp.Or(cmp.Compare(a.Path, b.Path), cmp.Compare(a.Line, b.Line), cmp.Compare(a.Column, b.Column))
+	return cmp.Or(cmp.Compare(a.Path, b.Path), cmp.Compare(a.Line, b.Line), cmp.Compare(a.Column, b.Column),
+		cmp.Compare(a.EndLine, b.EndLine), cmp.Compare(a.EndColumn, b.EndColumn))
 }

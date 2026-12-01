@@ -153,6 +153,22 @@ Version 3 compares literal expressions using their resolved Go types and constan
 
 `minStatements` and `maxStatements` default to 5 and 20. The rule also bounds the search with `maxWindowsPerOwner` (default 2,048), `maxOccurrencesPerGroup` (default 16), and `maxComparisons` (default 250,000). A single canonical window is limited to 32 KiB. Exceeding that budget marks the rule incomplete. Check whether similar code serves the same decision before extracting a shared abstraction.
 
+For each displayed occurrence, the report includes its source range. SARIF puts the other displayed occurrences in related locations.
+
+### near-repetition
+
+Opt-in. Finds 5 to 20 matching typed statements in independent functions when one fragment has an additional standalone, directly resolved call to a named function or method between matched statements. It uses the same typed comparison as `repetition`. Each reported pair has a unique position for the extra call, including when an edge call could account for the difference. Nested matches with the same alignment and call are represented by their largest matching ranges. Closures of one function count as the same owner.
+
+The report groups pairs by the common typed statements and their short and long owners. Evidence with the same number identifies the short range, the long range, and the extra call. The main location is in the long fragment. The report shows up to 16 pairs per finding, and the metrics count all confirmed pairs. Baseline comparison tracks the number of pairs for each added call target. Review the extra call's effect on the contract before sharing code.
+
+`maxVariants` defaults to 100,000 attempted interior omissions. `maxPairs` defaults to 250,000 candidate pairs across independent functions. Both accept 1 through 500,000. The rule also limits the total windows visited, canonical form size, and memory reserved for the index. Exceeding a search budget makes the analysis incomplete. Use `--partial` to see the reason in the report.
+
+### branch-repetition
+
+Opt-in. Finds exact typed repetitions in two or more alternatives of the same `if` chain, `switch`, or type switch. A `case` or `default` body is one alternative. Matching and statement options follow `repetition`. Here `maxComparisons` limits candidate occurrences considered across branches.
+
+Each group contains nonoverlapping occurrences. The rule considers longer ranges first and retains a shorter group when it adds an occurrence beyond any single longer group. Each finding groups a typed sequence within its function. The evidence number identifies the sibling alternatives that belong to one conditional. Metrics give both the total occurrences and the number of conditionals involved. A displayed group includes at least two alternatives.
+
 ## Inventory and review topics
 
 ### Source layout

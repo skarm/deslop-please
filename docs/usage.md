@@ -60,6 +60,8 @@ Recreate baselines for scans that use semantic references after upgrading to the
 
 When upgrading `repetition` to version 3, recreate baselines for scans that select this rule and review its exact suppression selectors. Typed literal matching can split or merge existing groups.
 
+Including the optional `near-repetition` or `branch-repetition` rule changes the diagnostic scope. Create a baseline with the rule selection you want to check in CI. The added source ranges for `repetition` are reporting fields and use the same finding and comparison identities.
+
 A finding's fingerprint uses its rule ID and version, subject, and stable cause. Line shifts and severity changes preserve identity. A baseline check gates unsuppressed `new` and `worsened` findings at the configured severity threshold. The same threshold applies to findings whose matching suppressions have all expired, even if their baseline state is `existing`. An active matching suppression continues to cover the finding. Review the `changed` and `unknown` results alongside any comparison evidence. A complete check reports resolved entries in `baselineSummary`. For comparable cycle evidence, a strict reduction can be `changed`, a strict expansion can be `worsened`, and a proven merge of previous cycles can be `new`. When evidence is insufficient, the comparison preserves uncertainty.
 
 `deslop baseline prune --baseline INPUT --output OUTPUT` removes only entries whose resolution is established. Baseline creation and pruning require a complete scan and an explicit output destination. Both write JSON snapshots with a 16 MiB read and write limit. An oversized result leaves any existing output file intact.
@@ -173,6 +175,8 @@ Symbol IDs include the package and declaration kind. For example, `example.com/a
 Symbols in an external test package include its Go test variant, for example `example.com/app/model_test [example.com/app/model.test]#func:TestModel`. This ID remains distinct from the same import path in a production package. An older ID without the variant can still resolve when the selected scope has no corresponding production symbol.
 
 Locations refer to physical source files regardless of `//line` directives. Report paths are relative to the scan root. Lines and columns start at one, and columns count Unicode code points after any leading UTF-8 byte order mark.
+
+Repetition findings include ranges. The optional JSON and SARIF fields `endLine` and `endColumn` identify the exclusive end. SARIF provides related locations for the other displayed ranges and, for `near-repetition`, the additional call.
 
 ### Exit codes
 

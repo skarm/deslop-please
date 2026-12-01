@@ -138,15 +138,18 @@ type File struct {
 // Index holds declarations, references, and observations for one Go build profile.
 // Consumers must treat it as read-only.
 type Index struct {
-	Symbols    map[string]Symbol
-	Functions  map[string]Function
-	References []Reference
-	Imports    []Import
-	Files      []File
-	Decisions  []DecisionSite
-	Blocks     []Block
-	DocLinks   []DocLink
-	Complete   bool
+	Symbols      map[string]Symbol
+	Functions    map[string]Function
+	References   []Reference
+	Imports      []Import
+	Files        []File
+	Decisions    []DecisionSite
+	Blocks       []Block
+	BranchGroups [][]Block
+	// StatementCalls maps standalone call expressions by AST identity.
+	StatementCalls map[*ast.CallExpr]string
+	DocLinks       []DocLink
+	Complete       bool
 
 	legacySymbolIDs        map[string]string
 	externalTestNamespaces map[string]string

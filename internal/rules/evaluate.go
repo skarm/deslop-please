@@ -392,6 +392,16 @@ func runRepetition(ctx context.Context, rule Selection, s Snapshot, _ config.Con
 	return findings, nil, false, err
 }
 
+func runNearRepetition(ctx context.Context, rule Selection, s Snapshot, _ config.Config) ([]analysis.Finding, []analysis.Item, bool, error) {
+	findings, err := nearRepetition(ctx, s.Index, rule.Options)
+	return findings, nil, false, err
+}
+
+func runBranchRepetition(ctx context.Context, rule Selection, s Snapshot, _ config.Config) ([]analysis.Finding, []analysis.Item, bool, error) {
+	findings, err := branchRepetition(ctx, s.Index, rule.Options)
+	return findings, nil, false, err
+}
+
 func runPackageInventory(ctx context.Context, _ Selection, s Snapshot, _ config.Config) ([]analysis.Finding, []analysis.Item, bool, error) {
 	items := make([]analysis.Item, 0, s.Project.PackageCount())
 
