@@ -108,6 +108,37 @@ func TestShortestPathTies(t *testing.T) {
 	}
 }
 
+func TestCycleThrough(t *testing.T) {
+	t.Parallel()
+	b := makeBuilder(t, graph.Limits{}, graph.Node{ID: "a"}, graph.Node{ID: "b"}, graph.Node{ID: "c"},
+		graph.Node{ID: "d"}, graph.Node{ID: "e"}, graph.Node{ID: "outside"})
+	for _, edge := range [][2]string{{"a", "b"}, {"b", "outside"}, {"outside", "a"}, {"b", "c"}, {"c", "d"}, {"d", "a"}, {"b", "e"}, {"e", "d"}} {
+		addEdge(t, b, testKey(edge[0], edge[1]), graph.Site{})
+	}
+	g := buildGraph(t, t.Context(), b)
+	members := []string{"a", "b", "c", "d", "e"}
+
+	t.Run("shortest_return_stays_in_component", func(t *testing.T) {
+		t.Parallel()
+		want := []string{"a", "b", "c", "d", "a"}
+		if got, err := g.CycleThrough(t.Context(), members, "a", "b"); err != nil || !slices.Equal(got, want) {
+			t.Errorf("CycleThrough(a, b) = %v, %v, want %v, nil", got, err, want)
+		}
+	})
+	for _, tc := range []struct{ name, from, to string }{
+		{"missing_edge", "a", "c"},
+		{"edge_leaves_component", "b", "outside"},
+		{"edge_enters_component", "outside", "a"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			if got, err := g.CycleThrough(t.Context(), members, tc.from, tc.to); got != nil || err == nil {
+				t.Errorf("CycleThrough(%s, %s) = %v, %v, want nil and an error", tc.from, tc.to, got, err)
+			}
+		})
+	}
+}
+
 func TestCancelledGraphOperations(t *testing.T) {
 	t.Parallel()
 	b := makeBuilder(t, graph.Limits{}, graph.Node{ID: "a"})
@@ -120,10 +151,23 @@ func TestCancelledGraphOperations(t *testing.T) {
 	_, dagErr := g.Condensation(ctx)
 	_, pathErr := g.ShortestPath(ctx, "a", "a", 0)
 	_, cycleErr := g.Cycle(ctx, nil)
+	_, cycleThroughErr := g.CycleThrough(ctx, []string{"a"}, "a", "a")
 	_, metricsErr := g.Metrics(ctx, nil)
-	for _, err := range []error{buildErr, strongErr, weakErr, dagErr, pathErr, cycleErr, metricsErr} {
-		if !errors.Is(err, context.Canceled) {
-			t.Errorf("operation returned %v after cancellation", err)
+	for _, tc := range []struct {
+		operation string
+		err       error
+	}{
+		{"Build", buildErr},
+		{"StronglyConnected", strongErr},
+		{"WeakComponents", weakErr},
+		{"Condensation", dagErr},
+		{"ShortestPath", pathErr},
+		{"Cycle", cycleErr},
+		{"CycleThrough", cycleThroughErr},
+		{"Metrics", metricsErr},
+	} {
+		if !errors.Is(tc.err, context.Canceled) {
+			t.Errorf("%s returned %v after cancellation, want context.Canceled", tc.operation, tc.err)
 		}
 	}
 }

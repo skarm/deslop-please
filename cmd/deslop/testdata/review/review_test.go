@@ -30,12 +30,17 @@ func TestRemoveContract(t *testing.T) {
 		fn   func(context.Context, func() error) error
 		want error
 	}{
-		{"strict missing", RemoveStrict, fs.ErrNotExist},
-		{"idempotent missing", Remove, nil},
+		{"strict_remove", RemoveStrict, fs.ErrNotExist},
+		{"idempotent_remove", Remove, nil},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			t.Parallel()
-			got := test.fn(t.Context(), func() error { return fmt.Errorf("remove item: %w", fs.ErrNotExist) })
+			calls := 0
+			got := test.fn(t.Context(), func() error { calls++; return nil })
+			if got != nil || calls != 1 {
+				t.Errorf("successful removal = %v after %d calls, want nil after one call", got, calls)
+			}
+			got = test.fn(t.Context(), func() error { return fmt.Errorf("remove item: %w", fs.ErrNotExist) })
 			if !errors.Is(got, test.want) {
 				t.Errorf("missing item: got %v, want %v", got, test.want)
 			}
@@ -45,9 +50,10 @@ func TestRemoveContract(t *testing.T) {
 			}
 			ctx, cancel := context.WithCancel(t.Context())
 			cancel()
-			got = test.fn(ctx, func() error { t.Fatal("attempted removal after cancellation"); return nil })
-			if !errors.Is(got, context.Canceled) {
-				t.Errorf("canceled removal: got %v, want context.Canceled", got)
+			calls = 0
+			got = test.fn(ctx, func() error { calls++; return nil })
+			if !errors.Is(got, context.Canceled) || calls != 0 {
+				t.Errorf("canceled removal = %v after %d calls, want context.Canceled without calling remove", got, calls)
 			}
 		})
 	}
@@ -65,8 +71,18 @@ func TestAuditPreservesResult(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
+			var operations []string
 			var observed []error
-			err := RemoveWithAudit(t.Context(), func() error { return tc.removeErr }, func(err error) { observed = append(observed, err) })
+			err := RemoveWithAudit(t.Context(), func() error {
+				operations = append(operations, "remove")
+				return tc.removeErr
+			}, func(err error) {
+				operations = append(operations, "audit")
+				observed = append(observed, err)
+			})
+			if want := []string{"remove", "audit"}; !slices.Equal(operations, want) {
+				t.Errorf("operation order = %v, want %v", operations, want)
+			}
 			if len(observed) != 1 || !errors.Is(observed[0], tc.want) || !errors.Is(err, tc.want) {
 				t.Fatalf("observed errors = %v, returned error = %v; want one audit with %v and the same result for the caller", observed, err, tc.want)
 			}

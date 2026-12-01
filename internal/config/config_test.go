@@ -100,7 +100,7 @@ func TestConfigPolicyValidation(t *testing.T) {
 				return nil
 			})
 			if test.want == "" {
-				if err != nil || cfg.Boundaries[0].Allow == nil {
+				if err != nil || len(cfg.Boundaries) != 1 || cfg.Boundaries[0].Allow == nil || len(cfg.Boundaries[0].Allow) != 0 {
 					t.Fatalf("explicit empty allow lost: %v, %v", cfg, err)
 				}
 			} else if err == nil || !strings.Contains(err.Error(), test.want) {

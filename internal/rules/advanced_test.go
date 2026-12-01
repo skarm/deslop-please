@@ -2,19 +2,11 @@ package rules_test
 
 import (
 	"encoding/json/jsontext"
-	"fmt"
-	"os"
-	"path/filepath"
-	"strconv"
 	"strings"
 	"testing"
 
-	"github.com/skarm/deslop-please/internal/rules"
-
-	"github.com/skarm/deslop-please/internal/analysis"
 	"github.com/skarm/deslop-please/internal/config"
-	"github.com/skarm/deslop-please/internal/index"
-	"github.com/skarm/deslop-please/internal/project"
+	"github.com/skarm/deslop-please/internal/rules"
 )
 
 func TestWorkflowDecisionAndClones(t *testing.T) {
@@ -98,89 +90,6 @@ func Other(v int) int {
 	}
 }
 
-func advancedIndex(t testing.TB, source string) *index.Index {
-	t.Helper()
-	root := t.TempDir()
-	for k, v := range map[string]string{"go.mod": "module example.test/advanced\n\ngo 1.27.4\n", "fixture.go": source} {
-		if err := os.WriteFile(filepath.Join(root, k), []byte(v), 0o600); err != nil {
-			t.Fatal(err)
-		}
-	}
-	p, err := project.Load(t.Context(), project.Options{Root: root, Offline: true})
-	if err != nil || !p.Complete {
-		t.Fatalf("load %+v %v", p, err)
-	}
-	i, err := index.Build(t.Context(), p)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return i
-}
-
-func BenchmarkRepetition(b *testing.B) {
-	for _, functions := range []int{8, 64} {
-		b.Run("functions="+strconv.Itoa(functions), func(b *testing.B) {
-			var source strings.Builder
-			source.WriteString("package fixture\n")
-			for function := range functions {
-				fmt.Fprintf(&source, "func F%d(a, z int) int {\n\tv := a + %d\n", function, function%4)
-				for step := range 16 {
-					fmt.Fprintf(&source, "\tv = (v ^ a*%d) + z\n", step+1)
-				}
-				source.WriteString("\treturn v\n}\n")
-			}
-			semantic := advancedIndex(b, source.String())
-			ctx := b.Context()
-			b.ReportAllocs()
-			for b.Loop() {
-				findings, err := rules.Repetition(ctx, semantic, nil)
-				if err != nil || len(findings) == 0 {
-					b.Fatalf("repetition produced %d findings, error %v", len(findings), err)
-				}
-			}
-		})
-	}
-}
-
-func TestCloneOverlapAndIdentity(t *testing.T) {
-	t.Parallel()
-	const body = `package fixture
-func A(a int) {
-	a++
-	a++
-	a++
-	a++
-	a++
-	a++
-}
-func B(b int) {
-	b++
-	b++
-	b++
-	b++
-	b++
-}
-`
-	var fingerprint string
-	for _, code := range []string{body, strings.Replace(body, "func A", "func Other() {}\nfunc A", 1)} {
-		i := advancedIndex(t, code)
-		found, err := rules.Repetition(t.Context(), i, nil)
-		if err != nil || len(found) != 1 || found[0].Metrics["occurrences"] != 2 {
-			t.Fatalf("repetition with overlapping windows: %+v %v", found, err)
-		}
-		found[0].RuleID, found[0].RuleVersion, found[0].Severity = "repetition", "1", analysis.Info
-		r := analysis.NewReport("test")
-		r.Findings = found
-		if err := r.Normalize(); err != nil {
-			t.Fatal(err)
-		}
-		if fingerprint != "" && fingerprint != r.Findings[0].Fingerprint {
-			t.Fatal("unrelated block changed clone identity")
-		}
-		fingerprint = r.Findings[0].Fingerprint
-	}
-}
-
 func TestAdvancedConservativeScope(t *testing.T) {
 	t.Parallel()
 	i := advancedIndex(t, `package fixture
@@ -237,83 +146,40 @@ func local() {}
 	t.Error("missing public contract for Example")
 }
 
-func TestContractLinksRecognizeEquivalentHTTPSURLs(t *testing.T) {
+func TestWorkflowAndRepetitionWindowBudgetsIncludeClosures(t *testing.T) {
 	t.Parallel()
 	i := advancedIndex(t, `package fixture
-
-// Canonical links to [the implementation].
-//
-// [the implementation]: https://pkg.go.dev/example.test/advanced#local
-func Canonical() {}
-
-// Equivalent links to [the implementation].
-//
-// [the implementation]: https://PKG.Go.DEV:443/example.test/advanced#local
-func Equivalent() {}
-
-// OtherPort links to [the implementation].
-//
-// [the implementation]: https://pkg.go.dev:444/example.test/advanced#local
-func OtherPort() {}
-
-// OtherPath links to [the implementation].
-//
-// [the implementation]: https://pkg.go.dev/example.test/Advanced#local
-func OtherPath() {}
-
-// EscapedLetter links to [the implementation].
-//
-// [the implementation]: https://pkg.go.dev/example.test/%61dvanced#local
-func EscapedLetter() {}
-
-// EscapedSlash links to [the implementation].
-//
-// [the implementation]: https://pkg.go.dev/example.test%2fadvanced#local
-func EscapedSlash() {}
-
-func local() {}
-`)
-	items, err := rules.ContractFacts(t.Context(), i)
-	if err != nil {
-		t.Fatal(err)
-	}
-	want := map[string]int{
-		"Canonical": 1, "Equivalent": 1, "OtherPort": 0, "OtherPath": 0,
-		"EscapedLetter": 1, "EscapedSlash": 0,
-	}
-	const prefix = "example.test/advanced#func:"
-	for _, item := range items {
-		name := strings.TrimPrefix(item.Subject, prefix)
-		count, exists := want[name]
-		if !exists {
-			continue
-		}
-		if len(item.Evidence) != count || count == 1 && item.Evidence[0].Target != prefix+"local" {
-			t.Errorf("GoDoc link for %s = %+v, want %d link(s) to local", name, item.Evidence, count)
-		}
-		delete(want, name)
-	}
-	if len(want) != 0 {
-		t.Errorf("missing contract inventory for %v", want)
-	}
+func Step() {}
+func Caller() {
+	_, _ = func() { Step(); Step(); Step(); Step(); Step() }, func() { Step(); Step(); Step(); Step(); Step() }
 }
-
-func TestTypedDecisionPredicates(t *testing.T) {
-	t.Parallel()
-	i := advancedIndex(t, `package fixture
-type State struct { V int }
-func Owner(s State) bool { return s.V == -0x1 }
-func Peer(s State) bool { return -1 == s.V }
-func Other(s State) bool { return s.V == 1 }
+func Other() { Step(); Step(); Step(); Step(); Step() }
 `)
-	data := jsontext.Value(`{"decisions":[{"id":"negative","owner":"example.test/advanced#func:Owner","anchors":[{"kind":"predicate","target":"example.test/advanced#type:State.V","slot":"==","value":-1}]}]}`)
-	got, _, _, err := rules.DecisionLeakage(t.Context(), i, data)
-	if err != nil || len(got) != 1 || len(got[0].Evidence) != 2 {
-		t.Fatalf("numeric predicates = %+v %v", got, err)
-	}
-	for _, e := range got[0].Evidence {
-		if strings.HasSuffix(e.Subject, "Other") {
-			t.Fatalf("matched unrelated predicate %+v", e)
+
+	t.Run("workflow", func(t *testing.T) {
+		t.Parallel()
+		rule := rules.Selection{ID: "caller-workflow", Options: jsontext.Value(`{"minLength":5,"maxLength":5,"maxWindowsPerOwner":1}`)}
+		_, _, _, err := rules.WorkflowRules(t.Context(), rule, rules.Snapshot{Index: i}, config.Config{})
+		if err == nil || !strings.Contains(err.Error(), "caller workflow search budget exceeded") {
+			t.Fatalf("workflow window budget must include the caller's closure: %v", err)
 		}
-	}
+		rule.Options = jsontext.Value(`{"minLength":5,"maxLength":5,"maxWindowsPerOwner":2}`)
+		_, inventory, _, err := rules.WorkflowRules(t.Context(), rule, rules.Snapshot{Index: i}, config.Config{})
+		if err != nil || len(inventory) != 1 || inventory[0].Values["callers"] != 2 {
+			t.Fatalf("workflow within the budget: %+v, %v", inventory, err)
+		}
+	})
+
+	t.Run("repetition", func(t *testing.T) {
+		t.Parallel()
+		opts := jsontext.Value(`{"maxStatements":5,"maxWindowsPerOwner":1}`)
+		if _, err := rules.Repetition(t.Context(), i, opts); err == nil || !strings.Contains(err.Error(), "repetition window search budget exceeded") {
+			t.Fatalf("repetition window budget must include the caller's closure: %v", err)
+		}
+		opts = jsontext.Value(`{"maxStatements":5,"maxWindowsPerOwner":2}`)
+		findings, err := rules.Repetition(t.Context(), i, opts)
+		if err != nil || len(findings) != 1 || findings[0].Metrics["occurrences"] != 3 {
+			t.Fatalf("repetition within the budget: %+v, %v", findings, err)
+		}
+	})
 }

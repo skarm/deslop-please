@@ -36,13 +36,15 @@ func TestAtomicOutputKeepsPreviousReportOnFailure(t *testing.T) {
 		t.Fatal(err)
 	}
 	writeErr := errors.New("simulated report failure")
+	rendered := false
 	if err := cli.WriteFileForTest(t.Context(), out, func(w io.Writer) error {
 		if _, err := io.WriteString(w, "partial"); err != nil {
 			return err
 		}
+		rendered = true
 		return writeErr
-	}); err == nil {
-		t.Fatal("accepted failed output")
+	}); !rendered || err == nil {
+		t.Fatalf("commit after render failure = %v, render wrote partial content: %t, want a render failure", err, rendered)
 	}
 	got, err := os.ReadFile(out)
 	if err != nil || string(got) != "previous" {
@@ -107,6 +109,43 @@ func TestAtomicJSONOutputKeepsPreviousReportOnEncodingError(t *testing.T) {
 	}
 	if entries, err := os.ReadDir(root); err != nil || len(entries) != 1 {
 		t.Fatalf("temporary outputs remain: %v %v", entries, err)
+	}
+}
+
+func TestAtomicOutputKeepsPreviousReportOnCloseError(t *testing.T) {
+	t.Parallel()
+	root := t.TempDir()
+	out := filepath.Join(root, "report.json")
+	const original = "previous report"
+	if err := os.WriteFile(out, []byte(original), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	closed := false
+	err := cli.WriteFileForTest(t.Context(), out, func(w io.Writer) error {
+		file, ok := w.(report.StagedFile)
+		if !ok {
+			t.Errorf("render received %T, want report.StagedFile", w)
+			return errors.New("missing staged file")
+		}
+		if _, err := io.WriteString(file, "new report"); err != nil {
+			t.Errorf("write staged report: %v", err)
+			return err
+		}
+		if err := file.Close(); err != nil {
+			t.Errorf("close staged report before commit: %v", err)
+			return err
+		}
+		closed = true
+		return nil
+	})
+	if !closed || err == nil {
+		t.Errorf("commit of the staged file returned %v, render closed the file: %t, want a close failure", err, closed)
+	}
+	if got, err := os.ReadFile(out); err != nil || string(got) != original {
+		t.Errorf("close failure left destination with %q, %v, want %q", got, err, original)
+	}
+	if entries, err := os.ReadDir(root); err != nil || len(entries) != 1 || entries[0].Name() != "report.json" {
+		t.Errorf("close failure left unexpected directory entries: %v, %v", entries, err)
 	}
 }
 

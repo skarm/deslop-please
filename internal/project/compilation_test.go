@@ -187,11 +187,19 @@ func TestPartialTestEmbedInventoryUsesHostDirectory(t *testing.T) {
 	if p.Complete {
 		t.Fatal("expected a partial load due to the test source type error")
 	}
-	info, err := os.Stat(filepath.Join(root, "report.json"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if matched, err := p.ContainsCompilationInput(t.Context(), info); matched || err != nil {
-		t.Errorf("unrelated file = %t, %v, want a complete compilation input inventory", matched, err)
+	for _, tc := range []struct {
+		name string
+		want bool
+	}{
+		{"host.go/payload.txt", true},
+		{"report.json", false},
+	} {
+		info, err := os.Stat(filepath.Join(root, filepath.FromSlash(tc.name)))
+		if err != nil {
+			t.Fatalf("stat %s: %v", tc.name, err)
+		}
+		if got, err := p.ContainsCompilationInput(t.Context(), info); got != tc.want || err != nil {
+			t.Errorf("ContainsCompilationInput(%s) = %t, %v, want %t, nil", tc.name, got, err, tc.want)
+		}
 	}
 }

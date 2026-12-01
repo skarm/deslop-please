@@ -65,7 +65,7 @@ func Separate(a, b bool, x int) int {
 	}{{"IfChain", []int{5, 7, 9}}, {"Switch", []int{16, 18}}, {"TypeSwitch", []int{27, 29}}} {
 		for at, evidence := range got.Findings[n].Evidence {
 			if at >= len(want.lines) || !strings.HasSuffix(evidence.Subject, "#func:"+want.owner) ||
-				evidence.Location.Line != want.lines[at] || evidence.Location.EndLine != want.lines[at] ||
+				evidence.Location == nil || evidence.Location.Line != want.lines[at] || evidence.Location.EndLine != want.lines[at] ||
 				evidence.Order != 1 || evidence.Kind != "branch-sequence" {
 				t.Fatalf("evidence for %s = %+v", want.owner, got.Findings[n].Evidence)
 			}
@@ -106,8 +106,9 @@ func F(a, b bool, x int) {
 		t.Fatalf("status=%s findings=%+v", got.Status, got.Findings)
 	}
 	finding := got.Findings[0]
-	if finding.Metrics["occurrences"] != 5 || finding.Metrics["branchGroups"] != 2 || !finding.Comparison.Complete ||
+	if finding.Metrics["occurrences"] != 5 || finding.Metrics["branchGroups"] != 2 || finding.Comparison == nil || !finding.Comparison.Complete ||
 		len(finding.Comparison.Keys) != 7 || len(finding.Evidence) != 2 ||
+		finding.Evidence[0].Location == nil || finding.Evidence[1].Location == nil ||
 		finding.Evidence[0].Location.Line != 4 || finding.Evidence[1].Location.Line != 7 {
 		t.Fatalf("aggregated branch finding = %+v", finding)
 	}

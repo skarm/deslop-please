@@ -1,155 +1,13 @@
 package rules_test
 
 import (
-	"bytes"
-	"encoding/json"
-	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/skarm/deslop-please/internal/analysis"
 	"github.com/skarm/deslop-please/internal/baseline"
-	"github.com/skarm/deslop-please/internal/config"
-	"github.com/skarm/deslop-please/internal/project"
-	"github.com/skarm/deslop-please/internal/report"
-	"github.com/skarm/deslop-please/internal/rules"
 )
-
-func repetitionReport(t *testing.T, id, source, options string) analysis.Report {
-	t.Helper()
-	cfg := config.Config{Rules: map[string]config.Rule{id: {Options: []byte(options)}}}
-	selected, err := rules.Select(cfg, []string{id}, nil)
-	if err != nil || len(selected) != 1 {
-		t.Fatalf("select %s: %v, %v", id, selected, err)
-	}
-
-	loaded := &project.Project{Complete: true, Profile: project.Profile{ID: "test"}}
-	got := analysis.NewReport("test")
-	if err := rules.SetDiagnosticScope(&got.Coverage, loaded, cfg, selected); err != nil {
-		t.Fatal(err)
-	}
-	snapshot := rules.Snapshot{Project: loaded, Index: advancedIndex(t, source)}
-	if err := rules.Evaluate(t.Context(), &got, snapshot, cfg, selected, 1); err != nil {
-		t.Fatal(err)
-	}
-	if err := got.Normalize(); err != nil {
-		t.Fatal(err)
-	}
-
-	return got
-}
-
-func TestRepetitionReportRangesAndBaseline(t *testing.T) {
-	t.Parallel()
-	const source = `package fixture
-func First(x int) int {
-	á := x + 1
-	á *= (
-		2)
-	á -= 7
-	á ^= 31
-	return á
-}
-func Second(y int) int {
-	b := y + 1
-	b *= (2)
-	b -= 7
-	b ^= 31
-	return b
-}
-`
-	got := repetitionReport(t, "repetition", source, "")
-	if len(got.Findings) != 1 {
-		t.Fatalf("findings = %+v, want one clone", got.Findings)
-	}
-	finding := got.Findings[0]
-	first := analysis.Location{Path: "fixture.go", Line: 3, Column: 2, EndLine: 8, EndColumn: 10}
-	second := analysis.Location{Path: "fixture.go", Line: 11, Column: 2, EndLine: 15, EndColumn: 10}
-	if finding.Location == nil || *finding.Location != first || !reflect.DeepEqual(finding.Related, []analysis.Location{second}) ||
-		len(finding.Evidence) != 2 || *finding.Evidence[0].Location != first || *finding.Evidence[1].Location != second {
-		t.Fatalf("unexpected clone ranges: %+v", finding)
-	}
-
-	checkRepetitionFormats(t, got, first, second)
-
-	legacy := got
-	legacy.Findings = []analysis.Finding{finding}
-	position := first
-	position.EndLine, position.EndColumn = 0, 0
-	legacy.Findings[0].Location = &position
-	legacy.Findings[0].Related = nil
-	saved, err := baseline.Create(legacy)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	shifted := repetitionReport(t, "repetition", "\n\n"+source, "")
-	if err := saved.Apply(t.Context(), &shifted); err != nil {
-		t.Fatal(err)
-	}
-	if len(shifted.Findings) != 1 || shifted.Findings[0].Baseline != analysis.BaselineExisting ||
-		shifted.Findings[0].Location.Line != first.Line+2 {
-		t.Fatalf("shifted baseline = %+v", shifted.Findings)
-	}
-}
-
-func checkRepetitionFormats(t *testing.T, r analysis.Report, first, second analysis.Location) {
-	t.Helper()
-	var out bytes.Buffer
-	if err := report.Write(&out, report.FormatText, r); err != nil {
-		t.Fatal(err)
-	}
-	for _, line := range []string{"fixture.go:3:2: (ends at 8:10)", "fixture.go:11:2: (ends at 15:10)"} {
-		if !strings.Contains(out.String(), line) {
-			t.Errorf("text report missing range %q: %s", line, out.String())
-		}
-	}
-
-	out.Reset()
-	if err := report.Write(&out, report.FormatJSON, r); err != nil {
-		t.Fatal(err)
-	}
-	var decoded analysis.Report
-	if err := json.Unmarshal(out.Bytes(), &decoded); err != nil {
-		t.Fatal(err)
-	}
-	if len(decoded.Findings) != 1 || !reflect.DeepEqual(decoded.Findings[0].Location, &first) ||
-		!reflect.DeepEqual(decoded.Findings[0].Related, []analysis.Location{second}) {
-		t.Fatalf("JSON ranges = %+v", decoded.Findings)
-	}
-
-	out.Reset()
-	if err := report.Write(&out, report.FormatSARIF, r); err != nil {
-		t.Fatal(err)
-	}
-	type region struct {
-		StartLine, StartColumn, EndLine, EndColumn int
-	}
-	type location struct {
-		Physical struct{ Region region } `json:"physicalLocation"`
-	}
-	var sarif struct {
-		Runs []struct {
-			ColumnKind string
-			Results    []struct {
-				Locations        []location
-				RelatedLocations []location
-			}
-		}
-	}
-	if err := json.Unmarshal(out.Bytes(), &sarif); err != nil {
-		t.Fatal(err)
-	}
-	if len(sarif.Runs) != 1 || len(sarif.Runs[0].Results) != 1 || sarif.Runs[0].ColumnKind != "unicodeCodePoints" {
-		t.Fatalf("SARIF runs = %+v", sarif.Runs)
-	}
-	result := sarif.Runs[0].Results[0]
-	if len(result.Locations) != 1 || len(result.RelatedLocations) != 1 ||
-		result.Locations[0].Physical.Region != (region{first.Line, first.Column, first.EndLine, first.EndColumn}) ||
-		result.RelatedLocations[0].Physical.Region != (region{second.Line, second.Column, second.EndLine, second.EndColumn}) {
-		t.Fatalf("SARIF ranges = %+v", result)
-	}
-}
 
 func TestNearRepetitionUsesMaximalRangeAndResolvedCall(t *testing.T) {
 	t.Parallel()
@@ -182,14 +40,27 @@ func Long(y int) int {
 		t.Fatalf("near repetition status=%s findings=%+v", r.Status, r.Findings)
 	}
 	f := r.Findings[0]
+	short := analysis.Location{Path: "fixture.go", Line: 6, Column: 2, EndLine: 12, EndColumn: 10}
+	long := analysis.Location{Path: "fixture.go", Line: 15, Column: 2, EndLine: 22, EndColumn: 10}
+	call := analysis.Location{Path: "fixture.go", Line: 18, Column: 2, EndLine: 18, EndColumn: 21}
 	if f.Severity != analysis.Info || f.Category != analysis.Candidate || f.Metrics["statements"] != 7 ||
-		f.Metrics["pairs"] != 1 || len(f.Evidence) != 3 || len(f.Related) != 2 ||
-		f.Location.Line != 15 || f.Location.EndLine != 22 {
+		f.Metrics["pairs"] != 1 || len(f.Evidence) != 3 || !slices.Equal(f.Related, []analysis.Location{short, call}) ||
+		f.Location == nil || *f.Location != long {
 		t.Fatalf("expected one maximal candidate with complete ranges: %+v", f)
 	}
-	if e := f.Evidence[2]; e.Kind != "inserted-call" || !strings.HasSuffix(e.Target, "#method:logger.note") ||
-		e.Location.Line != 18 || e.Order != 1 {
-		t.Fatalf("inserted call = %+v", e)
+	for i, want := range []struct {
+		kind, subject, target string
+		location              analysis.Location
+	}{
+		{"short-sequence", "#func:Short", "", short},
+		{"long-sequence", "#func:Long", "", long},
+		{"inserted-call", "#func:Long", "example.test/advanced#method:logger.note", call},
+	} {
+		e := f.Evidence[i]
+		if e.Kind != want.kind || e.Subject != "example.test/advanced"+want.subject || e.Target != want.target ||
+			e.Location == nil || *e.Location != want.location || e.Order != 1 {
+			t.Errorf("evidence %d = %+v, want %+v in pair 1", i, e, want)
+		}
 	}
 }
 
@@ -263,26 +134,6 @@ func F(flag bool, x int) int {
 	got := repetitionReport(t, "near-repetition", input, "")
 	if got.Status != analysis.Complete || len(got.Findings) != 0 {
 		t.Fatalf("status=%s rules=%+v findings=%+v", got.Status, got.Rules, got.Findings)
-	}
-}
-
-func TestRepetitionReportShowsAnIndependentOwnerAtTheEvidenceLimit(t *testing.T) {
-	t.Parallel()
-	const source = `package fixture
-func First(flag bool, x int) int {
-	if flag { a := x + 1; a *= 2; a -= x; a ^= 31; return a }
-	a := x + 1; a *= 2; a -= x; a ^= 31; return a
-}
-func Second(flag bool, x int) int { a := x + 1; a *= 2; a -= x; a ^= 31; return a }
-`
-	got := repetitionReport(t, "repetition", source, `{"maxOccurrencesPerGroup":2}`)
-	if len(got.Findings) != 1 || len(got.Findings[0].Evidence) != 2 || len(got.Findings[0].Related) != 1 ||
-		got.Findings[0].Metrics["occurrences"] != 3 {
-		t.Fatalf("findings=%+v", got.Findings)
-	}
-	evidence := got.Findings[0].Evidence
-	if !strings.HasSuffix(evidence[0].Subject, "#func:First") || !strings.HasSuffix(evidence[1].Subject, "#func:Second") {
-		t.Fatalf("evidence=%+v", evidence)
 	}
 }
 
