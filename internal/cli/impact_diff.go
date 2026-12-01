@@ -134,8 +134,12 @@ func changedSymbols(ctx context.Context, snapshot rules.Snapshot, edits []patchE
 	for i, edit := range edits {
 		if !edit.Deleted {
 			previous := byFile[edit.Path]
-			if len(previous) != 0 && edits[previous[len(previous)-1]].lastLine() > edit.Line {
-				return nil, nil, errors.New("git patch changes are out of order or overlap within a file")
+			if len(previous) != 0 {
+				end := edits[previous[len(previous)-1]].lastLine()
+				// A deletion is anchored after its line, so it can follow an edit on that line.
+				if end > edit.Line || end == edit.Line && edit.LineCount != 0 {
+					return nil, nil, errors.New("git patch changes are out of order or overlap within a file")
+				}
 			}
 
 			byFile[edit.Path] = append(previous, i)

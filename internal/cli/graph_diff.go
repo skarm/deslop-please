@@ -247,13 +247,13 @@ func (d groupGraphDiff) writeText(w io.Writer) error {
 		edges  []graph.Edge
 	}{{"+", d.Added}, {"-", d.Removed}} {
 		for _, edge := range change.edges {
-			printf("%s %s -> %s (import count %d)\n", change.marker, edge.From, edge.To, edge.Count)
+			printf("%s %s -> %s (import count %d)\n", change.marker, report.SafeText(edge.From), report.SafeText(edge.To), edge.Count)
 
 			for _, site := range edge.Sites {
-				printf("    %s -> %s", site.Origin, site.Target)
+				printf("    %s -> %s", report.SafeText(site.Origin), report.SafeText(site.Target))
 
 				if site.Path != "" {
-					printf(" at %s:%d:%d", site.Path, site.Line, site.Column)
+					printf(" at %s:%d:%d", report.SafeText(site.Path), site.Line, site.Column)
 				}
 
 				printf("\n")

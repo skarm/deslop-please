@@ -8,6 +8,50 @@ import (
 	"github.com/skarm/deslop-please/internal/rules"
 )
 
+func TestBranchRepetitionResolvesImplicitTypeSwitchVariables(t *testing.T) {
+	t.Parallel()
+	const source = `package fixture
+func Observe(any) {}
+func Match(x any) {
+	switch v := x.(type) {
+	case int, int64:
+		Observe(v); Observe(v); Observe(v); Observe(v); Observe(v)
+	case bool, string:
+		Observe(v); Observe(v); Observe(v); Observe(v); Observe(v)
+	}
+}
+func DifferentTypes(x any) {
+	switch v := x.(type) {
+	case int:
+		Observe(v); Observe(v); Observe(v); Observe(v); Observe(v)
+	case string:
+		Observe(v); Observe(v); Observe(v); Observe(v); Observe(v)
+	}
+}
+func Nested(x any, flag bool) {
+	switch v := x.(type) {
+	case int:
+		if flag {
+			Observe(v); Observe(v); Observe(v); Observe(v); Observe(v)
+		} else {
+			Observe(v); Observe(v); Observe(v); Observe(v); Observe(v)
+		}
+	}
+}
+`
+	got := repetitionReport(t, "branch-repetition", source, "")
+	if got.Status != analysis.Complete || len(got.Findings) != 2 {
+		t.Fatalf("status=%s findings=%+v, want findings for Match and Nested", got.Status, got.Findings)
+	}
+	for i, owner := range []string{"Match", "Nested"} {
+		evidence := got.Findings[i].Evidence
+		if len(evidence) != 2 || !strings.HasSuffix(evidence[0].Subject, "#func:"+owner) ||
+			!strings.HasSuffix(evidence[1].Subject, "#func:"+owner) {
+			t.Errorf("evidence=%+v, want both branches of %s", evidence, owner)
+		}
+	}
+}
+
 func TestBranchRepetitionOnlyComparesSiblingAlternatives(t *testing.T) {
 	t.Parallel()
 	const source = `package fixture

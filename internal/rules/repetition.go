@@ -618,7 +618,11 @@ func (s cloneSpelling) writeIdent(n *ast.Ident, write func(string), out *[]byte)
 	}
 
 	stable := s.block.ObjectID(obj)
-	if strings.Contains(stable, "#local:") || def && obj.Parent() != nil && obj.Pkg() != nil && obj.Parent() != obj.Pkg().Scope() {
+	// An implicit variable declared by a type switch has no identifier to index.
+	variable, isVar := obj.(*types.Var)
+	unindexedLocal := stable == "" && isVar && variable.Kind() == types.LocalVar
+
+	if strings.Contains(stable, "#local:") || unindexedLocal || def && obj.Parent() != nil && obj.Pkg() != nil && obj.Parent() != obj.Pkg().Scope() {
 		spelling, seen := s.renamed[obj]
 		if !seen {
 			role := s.block.Roles[obj]

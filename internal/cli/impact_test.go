@@ -12,6 +12,39 @@ import (
 	"github.com/skarm/deslop-please/internal/cli"
 )
 
+func TestDiffImpactRejectsOverlappingHunks(t *testing.T) {
+	t.Parallel()
+	root := t.TempDir()
+	writePartialOutputFiles(t, root, map[string]string{
+		"go.mod":   "module example.test/impact\n\ngo 1.27.4\n",
+		"model.go": "package impact\nfunc Save() { println(2) }\nfunc Load() { println(4) }\n",
+	})
+	const first = "diff --git a/model.go b/model.go\n--- a/model.go\n+++ b/model.go\n@@ -2 +2 @@\n-" +
+		"func Save() { println(1) }\n+func Save() { println(2) }\n"
+	const adjacent = "@@ -3 +3 @@\n-func Load() { println(3) }\n+func Load() { println(4) }\n"
+	const deletionAfterEdit = "@@ -3 +2,0 @@\n-// previous comment\n"
+	const overlapping = "@@ -2 +2 @@\n-func Save() { println(1) }\n+func Save() { println(2) }\n"
+	args := []string{"impact", "--root=" + root, "--diff=-", "--format=json"}
+	for _, tc := range []struct{ name, hunk string }{
+		{"adjacent_lines", adjacent},
+		{"deletion_after_edited_line", deletionAfterEdit},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			var out, stderr bytes.Buffer
+			if code := cli.RunWithInput(t.Context(), args, strings.NewReader(first+tc.hunk), &out, &stderr); code != 0 || stderr.Len() != 0 ||
+				!strings.Contains(out.String(), "example.test/impact#func:Save") {
+				t.Errorf("adjacent hunks: exit=%d, stdout=%q, stderr=%q, want impact for Save", code, &out, &stderr)
+			}
+		})
+	}
+	var out, stderr bytes.Buffer
+	if code := cli.RunWithInput(t.Context(), args, strings.NewReader(first+overlapping), &out, &stderr); code != 2 || out.Len() != 0 ||
+		!strings.Contains(stderr.String(), "overlap within a file") {
+		t.Errorf("overlapping hunks: exit=%d, stdout=%q, stderr=%q, want overlap error", code, &out, &stderr)
+	}
+}
+
 func TestDiffImpactRejectsReadErrorAfterCompleteHunk(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()
