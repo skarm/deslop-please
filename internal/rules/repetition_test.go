@@ -19,6 +19,30 @@ import (
 	"github.com/skarm/deslop-please/internal/rules"
 )
 
+func TestRepetitionV3SkipsImplicitTypeSwitchVariables(t *testing.T) {
+	t.Parallel()
+	const source = `package fixture
+func Observe(int) {}
+func A(x any, flag bool) {
+	switch v := x.(type) {
+	case int:
+		if flag { Observe(v); Observe(v); Observe(v); Observe(v); Observe(v) }
+	}
+}
+func B(x any, flag bool) {
+	switch v := x.(type) {
+	case int:
+		if flag { Observe(v); Observe(v); Observe(v); Observe(v); Observe(v) }
+	}
+}
+`
+	// Existing v3 baselines have no entry for these windows.
+	got := repetitionReport(t, "repetition", source, "")
+	if got.Status != analysis.Complete || len(got.Findings) != 0 {
+		t.Fatalf("status=%s findings=%+v, want no v3 clones", got.Status, got.Findings)
+	}
+}
+
 func TestRepetitionReportRangesAndBaseline(t *testing.T) {
 	t.Parallel()
 	const source = `package fixture

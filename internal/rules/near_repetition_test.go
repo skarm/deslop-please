@@ -9,6 +9,50 @@ import (
 	"github.com/skarm/deslop-please/internal/baseline"
 )
 
+func TestNearRepetitionResolvesImplicitTypeSwitchVariables(t *testing.T) {
+	t.Parallel()
+	const source = `package fixture
+func Note(int) {}
+func Short(x any, flag bool) {
+	switch v := x.(type) {
+	case int:
+		if flag { v++; v *= 2; v -= 3; v ^= 4; v++ }
+	}
+}
+func Long(x any, flag bool) {
+	switch w := x.(type) {
+	case int:
+		if flag { w++; w *= 2; Note(w); w -= 3; w ^= 4; w++ }
+	}
+}
+`
+	got := repetitionReport(t, "near-repetition", source, "")
+	if got.Status != analysis.Complete || len(got.Findings) != 1 || got.Findings[0].Metrics["pairs"] != 1 {
+		t.Fatalf("status=%s findings=%+v, want one pair using implicit variables", got.Status, got.Findings)
+	}
+}
+
+func TestNearRepetitionExcludesSharedPrimaryRangeFromRelated(t *testing.T) {
+	t.Parallel()
+	const source = `package fixture
+func Note(int) {}
+func Short(x int) int {
+	if x < 0 { b := x + 1; b *= 2; b -= x; b ^= 31; return b }
+	a := x + 1; a *= 2; a -= x; a ^= 31; return a
+}
+func Long(x int) int { a := x + 1; a *= 2; Note(a); a -= x; a ^= 31; return a }
+`
+	got := repetitionReport(t, "near-repetition", source, "")
+	if got.Status != analysis.Complete || len(got.Findings) != 1 {
+		t.Fatalf("status=%s findings=%+v", got.Status, got.Findings)
+	}
+	f := got.Findings[0]
+	if f.Location == nil || f.Metrics["pairs"] != 2 || len(f.Evidence) != 6 ||
+		len(f.Related) != 3 || slices.Contains(f.Related, *f.Location) {
+		t.Fatalf("want two pairs with only the short ranges and inserted call related, got %+v", f)
+	}
+}
+
 func TestNearRepetitionUsesMaximalRangeAndResolvedCall(t *testing.T) {
 	t.Parallel()
 	const source = `package fixture

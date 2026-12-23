@@ -188,7 +188,7 @@ func cloneBuckets(ctx context.Context, i *index.Index, opts cloneOptions, hash f
 
 	var order []string
 
-	encoder := newCloneEncoder()
+	encoder := newRepetitionV3Encoder()
 
 	total := 0
 
@@ -264,7 +264,7 @@ func verifyCloneBuckets(ctx context.Context, i *index.Index, opts cloneOptions, 
 
 	var groups []cloneGroup
 
-	encoder := newCloneEncoder()
+	encoder := newRepetitionV3Encoder()
 
 	for _, key := range order {
 		if err := ctx.Err(); err != nil {
@@ -419,15 +419,26 @@ func cloneStatements(roots []ast.Stmt, blocked, pending map[ast.Stmt]struct{}) (
 // cloneEncoder reuses its buffer and bindings across windows. Callers copy
 // the bytes when a canonical form must survive the next window.
 type cloneEncoder struct {
-	data      []byte
-	renamed   map[types.Object]localSpelling
-	typeNames map[types.Type]string
-	literals  map[cloneLiteral]string
+	allowUnindexedLocals bool
+	data                 []byte
+	renamed              map[types.Object]localSpelling
+	typeNames            map[types.Type]string
+	literals             map[cloneLiteral]string
+}
+
+// Both passes of repetition v3 must skip implicit type-switch variables
+// to preserve the set of findings recorded in existing baselines.
+func newRepetitionV3Encoder() cloneEncoder {
+	encoder := newCloneEncoder()
+	encoder.allowUnindexedLocals = false
+
+	return encoder
 }
 
 func newCloneEncoder() cloneEncoder {
 	return cloneEncoder{
-		renamed: make(map[types.Object]localSpelling), typeNames: make(map[types.Type]string),
+		allowUnindexedLocals: true,
+		renamed:              make(map[types.Object]localSpelling), typeNames: make(map[types.Type]string),
 		literals: make(map[cloneLiteral]string),
 	}
 }
@@ -460,7 +471,8 @@ func (e *cloneEncoder) encode(block index.Block, statements []ast.Stmt) (bool, e
 	ok := true
 
 	spelling := cloneSpelling{
-		block: block, first: statements[0].Pos(), last: statements[len(statements)-1].End(),
+		allowUnindexedLocals: e.allowUnindexedLocals,
+		block:                block, first: statements[0].Pos(), last: statements[len(statements)-1].End(),
 		renamed: e.renamed, typeNames: e.typeNames, literals: e.literals,
 	}
 	for _, stmt := range statements {
@@ -549,11 +561,12 @@ func (e *cloneEncoder) encode(block index.Block, statements []ast.Stmt) (bool, e
 type localSpelling struct{ definition, use string }
 
 type cloneSpelling struct {
-	block       index.Block
-	first, last token.Pos
-	renamed     map[types.Object]localSpelling
-	typeNames   map[types.Type]string
-	literals    map[cloneLiteral]string
+	allowUnindexedLocals bool
+	block                index.Block
+	first, last          token.Pos
+	renamed              map[types.Object]localSpelling
+	typeNames            map[types.Type]string
+	literals             map[cloneLiteral]string
 }
 
 type cloneLiteral struct {
@@ -620,7 +633,7 @@ func (s cloneSpelling) writeIdent(n *ast.Ident, write func(string), out *[]byte)
 	stable := s.block.ObjectID(obj)
 	// An implicit variable declared by a type switch has no identifier to index.
 	variable, isVar := obj.(*types.Var)
-	unindexedLocal := stable == "" && isVar && variable.Kind() == types.LocalVar
+	unindexedLocal := s.allowUnindexedLocals && stable == "" && isVar && variable.Kind() == types.LocalVar
 
 	if strings.Contains(stable, "#local:") || unindexedLocal || def && obj.Parent() != nil && obj.Pkg() != nil && obj.Parent() != obj.Pkg().Scope() {
 		spelling, seen := s.renamed[obj]

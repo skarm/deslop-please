@@ -560,7 +560,7 @@ func (s *nearSearch) finding(key nearFindingKey, pairs []nearPair) analysis.Find
 			analysis.Evidence{Kind: "inserted-call", Subject: long.Owner, Order: order, Target: pair.target, Location: &gap, Certainty: analysis.Direct})
 
 		finding.Related = append(finding.Related, shortRange, gap)
-		if ordinal > 0 {
+		if longRange != location {
 			finding.Related = append(finding.Related, longRange)
 		}
 	}

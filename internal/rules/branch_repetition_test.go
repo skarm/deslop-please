@@ -8,6 +8,49 @@ import (
 	"github.com/skarm/deslop-please/internal/rules"
 )
 
+func TestBranchRepetitionReservesBudgetForComparableBranches(t *testing.T) {
+	t.Parallel()
+	const source = `package fixture
+func F(flag bool, x int) {
+	if flag {
+		x++; x++; x++; x++; x++; x++; x++
+	} else {
+		x++; x++; x++; x++; x++
+	}
+	if flag {
+		x++; x++; x++; x++; x++; x++
+	} else {
+		x++; x++; x++; x++; x++; x++
+	}
+}
+`
+	got := repetitionReport(t, "branch-repetition", source, `{"minStatements":6,"maxWindowsPerOwner":2}`)
+	if got.Status != analysis.Complete || len(got.Findings) != 1 || got.Findings[0].Metrics["occurrences"] != 2 {
+		t.Fatalf("status=%s rules=%+v findings=%+v, want only the second conditional", got.Status, got.Rules, got.Findings)
+	}
+}
+
+func TestBranchRepetitionOnlyIndexesLengthsSharedByAlternatives(t *testing.T) {
+	t.Parallel()
+	const source = `package fixture
+func F(mode, x int) {
+	switch mode {
+	case 0:
+		x++; x++; x++; x++; x++; x++; x++
+	case 1:
+		return
+	default:
+		x++; x++; x++; x++; x++; x++
+	}
+}
+`
+	// Two six-statement windows in case 0 and one in default can match.
+	got := repetitionReport(t, "branch-repetition", source, `{"minStatements":6,"maxWindowsPerOwner":3}`)
+	if got.Status != analysis.Complete || len(got.Findings) != 1 || got.Findings[0].Metrics["statements"] != 6 {
+		t.Fatalf("status=%s rules=%+v findings=%+v", got.Status, got.Rules, got.Findings)
+	}
+}
+
 func TestBranchRepetitionResolvesImplicitTypeSwitchVariables(t *testing.T) {
 	t.Parallel()
 	const source = `package fixture

@@ -67,11 +67,11 @@ func branchRepetition(ctx context.Context, idx *index.Index, data jsontext.Value
 	return findings, nil
 }
 
-func (s *branchSearch) indexGroup(ctx context.Context, branches []index.Block, owner string) (cloneFormIndex, error) {
+func (s *branchSearch) indexGroup(ctx context.Context, branches []index.Block, owner string, maxLength int) (cloneFormIndex, error) {
 	var forms cloneFormIndex
 
 	for id, branch := range branches {
-		err := visitCloneWindows(ctx, id, len(branch.Statements), s.options.MinStatements, s.options.MaxStatements, func(site cloneOccurrence) error {
+		err := visitCloneWindows(ctx, id, len(branch.Statements), s.options.MinStatements, maxLength, func(site cloneOccurrence) error {
 			s.windows++
 
 			s.byOwner[owner]++
@@ -119,8 +119,29 @@ func spansAlternatives(sites []cloneOccurrence) bool {
 	return len(sites) > 1 && sites[0].block != sites[len(sites)-1].block
 }
 
+// A window longer than the second-longest branch cannot match another alternative.
+func maxSharedLength(branches []index.Block) int {
+	longest, second := 0, 0
+
+	for _, branch := range branches {
+		length := len(branch.Statements)
+		if length >= longest {
+			longest, second = length, longest
+		} else if length > second {
+			second = length
+		}
+	}
+
+	return second
+}
+
 func (s *branchSearch) matchGroup(ctx context.Context, branches []index.Block, owner string) error {
-	forms, err := s.indexGroup(ctx, branches, owner)
+	maxLength := min(s.options.MaxStatements, maxSharedLength(branches))
+	if maxLength < s.options.MinStatements {
+		return nil
+	}
+
+	forms, err := s.indexGroup(ctx, branches, owner, maxLength)
 	if err != nil {
 		return err
 	}
@@ -140,7 +161,7 @@ func (s *branchSearch) matchGroup(ctx context.Context, branches []index.Block, o
 		}
 
 		sites := nonoverlappingBranchSites(form.sites)
-		if !spansAlternatives(sites) || covered.includes(sites, s.options.MaxStatements) {
+		if !spansAlternatives(sites) || covered.includes(sites, maxLength) {
 			continue
 		}
 
