@@ -2,7 +2,7 @@
 
 ## Build profile and package scope
 
-Use Go 1.27.4 or later. The Go executable must be on an absolute entry in `PATH`, and the installed toolchain must meet the analyzed project's Go version requirements. The loader uses the installed toolchain.
+Use Go 1.27.5 or later. The Go executable must be on an absolute entry in `PATH`, and the installed toolchain must meet the analyzed project's Go version requirements. The loader uses the installed toolchain.
 
 `scan`, `graph`, `impact`, and `baseline` accept a root and package patterns. Use the directory containing `go.mod` as the root, or enable `--workspace` for the directory containing `go.work`. The root defaults to the current directory and the package pattern defaults to `./...`. Put flags before package patterns.
 

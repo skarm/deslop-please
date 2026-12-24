@@ -6,7 +6,7 @@ The checks draw on the second edition of John Ousterhout's *A Philosophy of Soft
 
 ## Quick start
 
-Use Go 1.27.4 or later. Download the `v0.1.0` archive for your platform, verify it against `SHA256SUMS`, and put the extracted binary on your `PATH`. [Release archives and checksums](https://github.com/skarm/deslop-please/releases/tag/v0.1.0)
+Use Go 1.27.5 or later. Download the `v0.1.0` archive for your platform, verify it against `SHA256SUMS`, and put the extracted binary on your `PATH`. [Release archives and checksums](https://github.com/skarm/deslop-please/releases/tag/v0.1.0)
 
 You can also install the latest available version with Go when the module and its checksums are available through the public Go services.
 

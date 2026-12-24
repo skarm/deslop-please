@@ -12,7 +12,7 @@ import (
 	"strings"
 )
 
-const minToolchain = "go1.27.4"
+const minToolchain = "go1.27.5"
 
 const (
 	goCacheEnv    = "GOCACHE"

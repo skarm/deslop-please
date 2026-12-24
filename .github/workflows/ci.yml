@@ -24,6 +24,19 @@ jobs:
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
+      - name: Use the physical Go installation on Windows
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          # setup-go can link the tool cache across drives.
+          $root = Get-Item -LiteralPath (go env GOROOT)
+          $target = $root.ResolveLinkTarget($true)
+          if ($target) {
+            $bin = Join-Path $target.FullName 'bin'
+            if (!(Test-Path -LiteralPath (Join-Path $bin 'go.exe'))) { throw "Missing go.exe in $bin" }
+            $bin >> $env:GITHUB_PATH
+            "GOROOT=$($target.FullName)" >> $env:GITHUB_ENV
+          }
       - run: go mod verify
       - run: go vet ./...
       - run: go test -shuffle=on -count=3 ./...
